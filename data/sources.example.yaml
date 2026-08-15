@@ -1,0 +1,13 @@
+sources:
+  - type: file
+    path: synthetic/meeting-2026-08-14.md
+    title: 8 月 14 日课程准备会
+  - type: file
+    path: synthetic/customer-needs.md
+    title: 客户课程需求
+  - type: file
+    path: synthetic/product-intelligence.md
+    title: 本地 Agent 产品情报
+  - type: rss
+    path: synthetic/product-feed.xml
+

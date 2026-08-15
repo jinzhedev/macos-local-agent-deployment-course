@@ -1,0 +1,6 @@
+[
+  {"start_seconds": 0.0, "end_seconds": 4.8, "speaker": "A", "text": "决定：课程用 Dify 解释流程，用 LangGraph 实现产品内核。"},
+  {"start_seconds": 4.8, "end_seconds": 10.2, "speaker": "A", "text": "承诺：八月十九日前准备五分钟演示和客户问题清单。"},
+  {"start_seconds": 10.2, "end_seconds": 15.6, "speaker": "B", "text": "未决：客户机器的内存、芯片和 OrbStack 条件还要确认。"}
+]
+

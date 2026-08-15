@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>本地工作秘书</title>
+  <link rel="stylesheet" href="/static/app.css">
+  <script src="/static/htmx.min.js" defer></script>
+</head>
+<body>
+  <main class="shell">
+    <header><p class="eyebrow">LOCAL CHIEF OF STAFF</p><h1>本地工作秘书</h1></header>
+    <section class="panel">
+      <h2>新建运行</h2>
+      <form id="run-form">
+        <label>日期<input name="run_date" type="date" required></label>
+        <label>简报问题<input name="query" value="企业 Agent 培训和产品机会" required></label>
+        <button type="submit">生成简报</button>
+      </form>
+      <p id="form-status" class="status"></p>
+    </section>
+    <section class="panel"><h2>任务列表</h2>
+      <div hx-get="/fragments/runs" hx-trigger="every 5s" hx-swap="innerHTML">
+        {% include "runs-fragment.html" %}
+      </div>
+    </section>
+  </main>
+  <script>
+    document.querySelector('#run-form').addEventListener('submit', async (event) => {
+      event.preventDefault();
+      const data = Object.fromEntries(new FormData(event.target));
+      const response = await fetch('/v1/runs', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(data)});
+      const payload = await response.json();
+      if (!response.ok) { document.querySelector('#form-status').textContent = payload.detail || '运行失败'; return; }
+      location.href = `/runs/${payload.run_id}`;
+    });
+  </script>
+</body>
+</html>
+

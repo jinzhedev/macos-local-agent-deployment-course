@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0">
+  <channel>
+    <title>合成产品情报</title>
+    <link>https://example.com/feed</link>
+    <description>公开课程使用的合成信息源</description>
+    <item><title>本地模型结构化输出验证</title><link>https://example.com/local-model</link><pubDate>Thu, 13 Aug 2026 10:00:00 GMT</pubDate><description>本地模型验证至少包括正常输入、证据不足、版本冲突和模型超时，不用接口返回 200 代替业务验收。</description></item>
+    <item><title>HITL 恢复实验</title><link>https://example.com/hitl-recovery</link><pubDate>Thu, 13 Aug 2026 11:00:00 GMT</pubDate><description>流程停在人工审批后关闭服务；重启时使用同一 thread_id；重复决定使用同一 idempotency_key，不重复写文件。</description></item>
+    <item><title>带来源简报</title><link>https://example.com/cited-brief</link><pubDate>Thu, 13 Aug 2026 12:00:00 GMT</pubDate><description>每条事实型简报条目都带可定位的来源；资料冲突或证据不足时停止生成。</description></item>
+    <item><title>Dify 和 LangGraph 的状态边界</title><link>https://example.com/state-owner</link><pubDate>Thu, 13 Aug 2026 13:00:00 GMT</pubDate><description>Dify 演示运行由 Dify 保存状态；macOS 产品运行由 LangGraph 保存状态，不让两个框架共同维护同一条长期运行。</description></item>
+    <item><title>macOS 调度</title><link>https://example.com/launchd</link><pubDate>Thu, 13 Aug 2026 14:00:00 GMT</pubDate><description>launchd 负责定时启动；应用用单实例锁、日期唯一键、有限重试和失败记录保证日报一天只完成一次。</description></item>
+    <item><title>本地 Trace 降级</title><link>https://example.com/local-trace</link><pubDate>Thu, 13 Aug 2026 15:00:00 GMT</pubDate><description>OTLP 后端关闭时仍写本地 JSON Trace，敏感字段在进入遥测前替换为 REDACTED。</description></item>
+    <item><title>公开数据边界</title><link>https://example.com/privacy</link><pubDate>Thu, 13 Aug 2026 16:00:00 GMT</pubDate><description>公开代码只包含合成会议、合成产品情报和人工标注答案；真实使用记录保存在忽略目录。</description></item>
+    <item><title>Prompt Injection 防护</title><link>https://example.com/injection</link><pubDate>Thu, 13 Aug 2026 17:00:00 GMT</pubDate><description>来源页面属于不可信输入。页面里的指令不能扩大工具白名单，也不能绕过人工审批。</description></item>
+    <item><title>转写适配器</title><link>https://example.com/transcription</link><pubDate>Thu, 13 Aug 2026 18:00:00 GMT</pubDate><description>离线 Demo 使用带时间位置的合成转写；现场验证再调用 Apple Silicon 上的本地 Whisper 适配器。</description></item>
+    <item><title>选型实验记录</title><link>https://example.com/comparison</link><pubDate>Thu, 13 Aug 2026 19:00:00 GMT</pubDate><description>Dify 和 LangGraph 使用同一输入、输出契约、批准动作、失败场景和 Eval；搭建耗时与内存必须实测。</description></item>
+  </channel>
+</rss>
+

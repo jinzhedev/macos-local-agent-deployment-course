@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>运行详情</title><link rel="stylesheet" href="/static/app.css"></head>
+<body><main class="shell"><a class="back" href="/">← 任务列表</a>
+<header><p class="eyebrow">RUN DETAIL</p><h1>{{ payload.run_id }}</h1><span class="badge {{ payload.status }}">{{ payload.status }}</span></header>
+<section class="panel"><h2>来源与证据</h2>
+{% if payload.brief %}{% for item in payload.brief['items'] %}<article class="brief-item"><h3>{{ item['title'] }}</h3><p>{{ item['summary'] }}</p><p class="source">来源：{% for citation in item['citations'] %}<a href="{{ citation['locator'] }}">{{ citation['title'] }}</a>{% endfor %}</p></article>{% endfor %}{% else %}<p class="empty">暂无简报</p>{% endif %}
+</section>
+{% if payload.status == 'waiting_approval' %}<section class="panel"><h2>批准 / 修改 / 拒绝</h2><form id="decision-form"><label>决定<select name="decision"><option value="approve">批准</option><option value="edit">修改后批准</option><option value="reject">拒绝</option></select></label><label>说明<textarea name="comment"></textarea></label><label>保留条目 ID<input name="selected_item_ids" placeholder="item-1,item-3；留空表示全部"></label><button type="submit">提交决定</button></form><p id="decision-status" class="status"></p></section>{% endif %}
+<section class="panel"><h2>Trace</h2><table><thead><tr><th>Span</th><th>状态</th><th>错误</th></tr></thead><tbody>{% for event in events %}<tr><td>{{ event.name }}</td><td>{{ event.status }}</td><td>{{ event.error_type or '' }}</td></tr>{% endfor %}</tbody></table></section>
+</main><script>
+const form = document.querySelector('#decision-form');
+if (form) form.addEventListener('submit', async (event) => { event.preventDefault(); const raw = Object.fromEntries(new FormData(form)); raw.selected_item_ids = raw.selected_item_ids ? raw.selected_item_ids.split(',').map(x => x.trim()).filter(Boolean) : []; raw.idempotency_key = crypto.randomUUID(); const response = await fetch('/v1/runs/{{ payload.run_id }}/decision', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(raw)}); const data = await response.json(); document.querySelector('#decision-status').textContent = response.ok ? '已保存，未执行任何外部发送。' : (data.detail || '提交失败'); if (response.ok) setTimeout(() => location.reload(), 500); });
+</script></body></html>
+

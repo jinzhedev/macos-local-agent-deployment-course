@@ -1,0 +1,29 @@
+name: local-chief-of-staff-minimum
+version: 1
+inputs:
+  meeting_text: string
+  external_items:
+    type: array
+    items: string
+outputs:
+  brief:
+    type: object
+    required: [items, citations, status]
+  approval:
+    type: object
+    required: [decision, comment, selected_item_ids, idempotency_key]
+tool_schema:
+  name: build_cited_brief
+  method: POST
+  path: /v1/course-tools/build-brief
+  request:
+    required: [meeting_text, external_items]
+  response:
+    required: [items, citations, status]
+decisions: [approve, edit, reject]
+failure_types:
+  - EVIDENCE_INSUFFICIENT
+  - EVIDENCE_CONFLICT
+  - MODEL_TIMEOUT
+  - APPROVAL_DUPLICATE
+

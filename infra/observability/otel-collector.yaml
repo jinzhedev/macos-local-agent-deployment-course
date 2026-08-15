@@ -1,0 +1,33 @@
+receivers:
+  otlp:
+    protocols:
+      http:
+        endpoint: 0.0.0.0:4318
+
+processors:
+  memory_limiter:
+    check_interval: 1s
+    limit_mib: 256
+  batch: {}
+  attributes/drop-sensitive:
+    actions:
+      - key: api_key
+        action: delete
+      - key: authorization
+        action: delete
+      - key: prompt
+        action: delete
+      - key: output
+        action: delete
+
+exporters:
+  debug:
+    verbosity: basic
+
+service:
+  pipelines:
+    traces:
+      receivers: [otlp]
+      processors: [memory_limiter, attributes/drop-sensitive, batch]
+      exporters: [debug]
+

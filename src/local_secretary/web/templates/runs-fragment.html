@@ -1,0 +1,8 @@
+{% if runs %}
+<table><thead><tr><th>日期</th><th>状态</th><th>运行 ID</th></tr></thead><tbody>
+{% for run in runs %}
+<tr><td>{{ run.run_date }}</td><td><span class="badge {{ run.status }}">{{ run.status }}</span></td><td><a href="/runs/{{ run.run_id }}">{{ run.run_id }}</a></td></tr>
+{% endfor %}
+</tbody></table>
+{% else %}<p class="empty">暂无运行记录</p>{% endif %}
+
