@@ -14,6 +14,12 @@ def main() -> None:
     parser.add_argument("--run-date", default=date.today().isoformat())
     parser.add_argument("--query", default="用公开合成资料生成一份私有简报")
     parser.add_argument("--approve", action="store_true")
+    parser.add_argument(
+        "--selected-item-id",
+        action="append",
+        default=[],
+        help="Approve only this brief item; repeat for multiple item IDs",
+    )
     args = parser.parse_args()
 
     thread_id = str(uuid.uuid4())
@@ -50,11 +56,21 @@ def main() -> None:
         }
 
         if args.approve:
+            response_args = (
+                {
+                    "action": "review_brief",
+                    "args": {"selected_item_ids": args.selected_item_id},
+                }
+                if args.selected_item_id
+                else None
+            )
             resumed = client.post(
                 f"/threads/{thread_id}/runs/wait",
                 json={
                     "assistant_id": "local_secretary",
-                    "command": {"resume": [{"type": "accept", "args": None}]},
+                    "command": {
+                        "resume": [{"type": "accept", "args": response_args}]
+                    },
                     "durability": "sync",
                 },
             )
@@ -62,6 +78,9 @@ def main() -> None:
             final = resumed.json()
             result["result_status"] = final.get("result", {}).get("status")
             result["effect_count"] = final.get("result", {}).get("effect_count")
+            result["selected_item_ids"] = final.get("result", {}).get(
+                "selected_item_ids"
+            )
 
     print(json.dumps(result, ensure_ascii=False, indent=2))
 

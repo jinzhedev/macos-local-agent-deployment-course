@@ -4,7 +4,15 @@ from datetime import date
 
 import pytest
 
-from local_secretary.briefs import BriefBuilder, ModelDraftError
+from local_secretary.briefs import (
+    BRIEF_MODEL_MAX_ATTEMPTS,
+    BRIEF_SCHEMA_NAME,
+    BRIEF_SYSTEM_PROMPT,
+    BriefBuilder,
+    ModelDraftError,
+    model_repair_prompt,
+    model_user_prompt,
+)
 from local_secretary.contracts import SourceRecord
 from local_secretary.contracts.models import SourceKind
 from local_secretary.db import Database
@@ -75,3 +83,20 @@ def test_real_model_draft_fails_closed_after_one_repair(db: Database) -> None:
     )
     with pytest.raises(ModelDraftError, match="after repair"):
         BriefBuilder(db, provider).build(date(2026, 8, 18), "内容 Agent")
+
+
+def test_shared_model_contract_is_stable() -> None:
+    user = model_user_prompt(
+        "内容 Agent",
+        [{"evidence_id": "evidence-1", "title": "公开资料", "quote": "合成内容"}],
+    )
+    assert BRIEF_SCHEMA_NAME == "evidence_brief"
+    assert BRIEF_MODEL_MAX_ATTEMPTS == 2
+    assert "只能引用给定 evidence_id" in BRIEF_SYSTEM_PROMPT
+    assert user == (
+        '{"query":"内容 Agent","evidence":[{"evidence_id":"evidence-1",'
+        '"title":"公开资料","quote":"合成内容"}]}'
+    )
+    assert model_repair_prompt(user, "unknown evidence ids") == (
+        f"{user}\n上次输出无效：unknown evidence ids\n请只返回修复后的 JSON。"
+    )

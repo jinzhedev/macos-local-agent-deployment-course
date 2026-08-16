@@ -70,6 +70,7 @@ def test_agent_server_input_prepares_business_run(db: Database, settings: Settin
     assert request["action_request"]["action"] == "review_brief"
     assert request["config"]["allow_edit"] is True
     assert request["config"]["allow_respond"] is False
+    assert request["action_request"]["args"]["selected_item_ids"] == []
 
 
 def test_agent_inbox_edit_maps_changed_brief() -> None:
@@ -90,6 +91,7 @@ def test_agent_inbox_edit_maps_changed_brief() -> None:
                     "args": {
                         "brief_json": json.dumps(payload),
                         "comment": "删去没有行动价值的条目",
+                        "selected_item_ids": "item-2, item-4",
                     },
                 },
             }
@@ -97,7 +99,20 @@ def test_agent_inbox_edit_maps_changed_brief() -> None:
     )
     assert result["decision"] == "edit"
     assert result["comment"] == "删去没有行动价值的条目"
+    assert result["selected_item_ids"] == ["item-2", "item-4"]
     assert result["edited_brief"] == payload
+
+
+def test_direct_approval_normalizes_selected_item_ids() -> None:
+    result = _approval_decision(
+        "run_abc",
+        {
+            "decision": "approve",
+            "selected_item_ids": '["item-1", "item-1", "item-3"]',
+            "idempotency_key": "approval-key-0001",
+        },
+    )
+    assert result["selected_item_ids"] == ["item-1", "item-3"]
 
 
 def test_restart_resumes_same_thread(db: Database, settings: Settings) -> None:
@@ -123,6 +138,28 @@ def test_same_idempotency_key_does_not_repeat_effect(db: Database, settings: Set
         second = service.resume(record.run_id, decision())
         assert first == second
         assert db.scalar("SELECT COUNT(*) FROM outbox") == 1
+    finally:
+        service.close()
+
+
+def test_selected_item_ids_are_applied_to_approved_brief(
+    db: Database, settings: Settings
+) -> None:
+    seed(db)
+    service = RunService(db, settings.root / "runtime/approved", settings.trace_dir)
+    try:
+        record = service.start(date(2026, 8, 18), "Agent 培训")
+        payload = service.approval_payload(record.run_id)
+        selected_id = payload["brief"]["items"][0]["item_id"]
+        result = service.resume(
+            record.run_id,
+            ApprovalDecision(
+                decision="approve",
+                selected_item_ids=[selected_id],
+                idempotency_key="selected-key-0001",
+            ),
+        )
+        assert result["selected_item_ids"] == [selected_id]
     finally:
         service.close()
 

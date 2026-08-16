@@ -31,6 +31,7 @@ class AssistantState(TypedDict, total=False):
     source_count: int
     memory_count: int
     brief: dict
+    model: dict
     decision: dict
     result: dict
 
@@ -45,6 +46,7 @@ class LocalSecretaryGraph:
         managed_checkpoint: bool = False,
     ):
         self.db = db
+        self.provider = provider
         self._checkpoint_connection: sqlite3.Connection | None = None
         self.checkpointer: SqliteSaver | None = None
         if not managed_checkpoint:
@@ -61,21 +63,21 @@ class LocalSecretaryGraph:
             builder.add_node("prepare_run", self.prepare_run_async)
             builder.add_node("collect_sources", self.collect_sources_async)
             builder.add_node("extract_work_items", self.extract_work_items_async)
-            builder.add_node("draft_brief", self.draft_brief_async)
+            builder.add_node("draft_with_model", self.draft_with_model_async)
             builder.add_node("request_approval", self.request_approval_async)
             builder.add_node("apply_decision", self.apply_decision_async)
         else:
             builder.add_node("prepare_run", self.prepare_run)
             builder.add_node("collect_sources", self.collect_sources)
             builder.add_node("extract_work_items", self.extract_work_items)
-            builder.add_node("draft_brief", self.draft_brief)
+            builder.add_node("draft_with_model", self.draft_with_model)
             builder.add_node("request_approval", self.request_approval)
             builder.add_node("apply_decision", self.apply_decision)
         builder.add_edge(START, "prepare_run")
         builder.add_edge("prepare_run", "collect_sources")
         builder.add_edge("collect_sources", "extract_work_items")
-        builder.add_edge("extract_work_items", "draft_brief")
-        builder.add_edge("draft_brief", "request_approval")
+        builder.add_edge("extract_work_items", "draft_with_model")
+        builder.add_edge("draft_with_model", "request_approval")
         builder.add_edge("request_approval", "apply_decision")
         builder.add_edge("apply_decision", END)
         self.graph = (
@@ -124,13 +126,26 @@ class LocalSecretaryGraph:
         memories = self.memory_extractor.extract_all()
         return {"memory_count": len(memories)}
 
-    def draft_brief(self, state: AssistantState) -> dict:
+    def draft_with_model(self, state: AssistantState) -> dict:
         brief = self.brief_builder.build(date.fromisoformat(state["run_date"]), state["query"])
         self.db.execute(
             "UPDATE runs SET brief_id=?, updated_at=datetime('now') WHERE run_id=?",
             (brief.brief_id, state["run_id"]),
         )
-        return {"brief": brief.model_dump(mode="json")}
+        model = (
+            {
+                "provider": self.provider.kind.value,
+                "name": self.provider.model,
+            }
+            if self.provider is not None
+            else {"provider": "deterministic", "name": "none"}
+        )
+        return {"brief": brief.model_dump(mode="json"), "model": model}
+
+    # Keep the Python method name usable by existing integrations while the graph exposes
+    # the model boundary explicitly as ``draft_with_model``.
+    def draft_brief(self, state: AssistantState) -> dict:
+        return self.draft_with_model(state)
 
     def request_approval(self, state: AssistantState) -> dict:
         response = interrupt(
@@ -141,6 +156,7 @@ class LocalSecretaryGraph:
                         "args": {
                             "run_id": state["run_id"],
                             "brief_json": json.dumps(state["brief"], ensure_ascii=False),
+                            "selected_item_ids": [],
                             "comment": "",
                         },
                     },
@@ -150,7 +166,10 @@ class LocalSecretaryGraph:
                         "allow_edit": True,
                         "allow_accept": True,
                     },
-                    "description": "检查简报及来源；可接受、忽略，或编辑 brief_json 后提交。",
+                    "description": (
+                        "检查简报及来源；可填写 selected_item_ids（JSON 数组或逗号分隔），"
+                        "再接受、忽略，或编辑 brief_json 后提交。"
+                    ),
                 }
             ]
         )
@@ -184,8 +203,11 @@ class LocalSecretaryGraph:
     async def extract_work_items_async(self, state: AssistantState) -> dict:
         return await asyncio.to_thread(self.extract_work_items, state)
 
+    async def draft_with_model_async(self, state: AssistantState) -> dict:
+        return await asyncio.to_thread(self.draft_with_model, state)
+
     async def draft_brief_async(self, state: AssistantState) -> dict:
-        return await asyncio.to_thread(self.draft_brief, state)
+        return await self.draft_with_model_async(state)
 
     async def request_approval_async(self, state: AssistantState) -> dict:
         return self.request_approval(state)
@@ -211,7 +233,11 @@ def _approval_decision(run_id: str, response: object) -> dict[str, object]:
         "edit",
         "reject",
     }:
-        return response
+        result = dict(response)
+        result["selected_item_ids"] = _selected_item_ids(
+            response.get("selected_item_ids")
+        )
+        return result
     item = response[0] if isinstance(response, list) and response else response
     if not isinstance(item, dict):
         raise ValueError("unsupported human response")
@@ -229,7 +255,11 @@ def _approval_decision(run_id: str, response: object) -> dict[str, object]:
     result: dict[str, object] = {
         "decision": decision,
         "comment": comment,
-        "selected_item_ids": [],
+        "selected_item_ids": _selected_item_ids(
+            action_args.get("selected_item_ids")
+            if isinstance(action_args, dict)
+            else None
+        ),
         "idempotency_key": f"inbox-{run_id}-{response_type}",
     }
     if response_type == "edit":
@@ -239,6 +269,30 @@ def _approval_decision(run_id: str, response: object) -> dict[str, object]:
         if not isinstance(brief_json, str):
             raise ValueError("edit response requires brief_json")
         result["edited_brief"] = json.loads(brief_json)
+    return result
+
+
+def _selected_item_ids(value: object) -> list[str]:
+    if value is None or value == "":
+        return []
+    if isinstance(value, str):
+        stripped = value.strip()
+        if not stripped:
+            return []
+        if stripped.startswith("["):
+            try:
+                value = json.loads(stripped)
+            except json.JSONDecodeError as exc:
+                raise ValueError("selected_item_ids is not valid JSON") from exc
+        else:
+            value = stripped.replace("\n", ",").split(",")
+    if not isinstance(value, list) or not all(isinstance(item, str) for item in value):
+        raise ValueError("selected_item_ids must be a string list")
+    result: list[str] = []
+    for item in value:
+        item_id = item.strip()
+        if item_id and item_id not in result:
+            result.append(item_id)
     return result
 
 
