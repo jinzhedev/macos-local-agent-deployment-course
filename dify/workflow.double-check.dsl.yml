@@ -1,0 +1,539 @@
+app:
+  description: 同一批合成资料生成带来源简报，并在 Human Input 节点等待人工决定。
+  icon: LC
+  icon_background: '#E7F5FB'
+  icon_type: emoji
+  mode: workflow
+  name: 两级审批 Local Chief of Staff
+  use_icon_as_answer_icon: false
+dependencies: []
+kind: app
+version: 0.7.0
+workflow:
+  conversation_variables: []
+  environment_variables: []
+  features:
+    file_upload:
+      allowed_file_extensions: []
+      allowed_file_types: []
+      enabled: false
+    opening_statement: ''
+    retriever_resource:
+      enabled: false
+    sensitive_word_avoidance:
+      enabled: false
+    speech_to_text:
+      enabled: false
+    suggested_questions: []
+    suggested_questions_after_answer:
+      enabled: false
+    text_to_speech:
+      enabled: false
+      language: ''
+      voice: ''
+  graph:
+    edges:
+    - data:
+        isInIteration: false
+        isInLoop: false
+        iteration_id: null
+        loop_id: null
+        sourceType: human-input
+        targetType: human-input
+      id: approval-approve-publish-approval
+      source: approval
+      sourceHandle: approve
+      target: publish_approval
+      targetHandle: target
+      type: custom
+      zIndex: 0
+    - data:
+        isInIteration: false
+        isInLoop: false
+        iteration_id: null
+        loop_id: null
+        sourceType: human-input
+        targetType: end
+      id: approval-edit-revision-requested
+      source: approval
+      sourceHandle: edit
+      target: revision_requested
+      targetHandle: target
+      type: custom
+      zIndex: 0
+    - data:
+        isInIteration: false
+        isInLoop: false
+        iteration_id: null
+        loop_id: null
+        sourceType: human-input
+        targetType: end
+      id: approval-reject-stopped
+      source: approval
+      sourceHandle: reject
+      target: stopped
+      targetHandle: target
+      type: custom
+      zIndex: 0
+    - data:
+        isInIteration: false
+        isInLoop: false
+        iteration_id: null
+        loop_id: null
+        sourceType: code
+        targetType: human-input
+      id: build-source-approval-target
+      source: build_brief
+      sourceHandle: source
+      target: approval
+      targetHandle: target
+      type: custom
+      zIndex: 0
+    - data:
+        isInIteration: false
+        isInLoop: false
+        iteration_id: null
+        loop_id: null
+        sourceType: code
+        targetType: code
+      id: normalize-source-build-target
+      source: normalize
+      sourceHandle: source
+      target: build_brief
+      targetHandle: target
+      type: custom
+      zIndex: 0
+    - data:
+        isInIteration: false
+        isInLoop: false
+        iteration_id: null
+        loop_id: null
+        sourceType: human-input
+        targetType: end
+      id: publish-approval-do-not-publish
+      source: publish_approval
+      sourceHandle: do_not_publish
+      target: not_published
+      targetHandle: target
+      type: custom
+      zIndex: 0
+    - data:
+        isInIteration: false
+        isInLoop: false
+        iteration_id: null
+        loop_id: null
+        sourceType: human-input
+        targetType: end
+      id: publish-approval-publish-output
+      source: publish_approval
+      sourceHandle: publish
+      target: output
+      targetHandle: target
+      type: custom
+      zIndex: 0
+    - data:
+        isInIteration: false
+        isInLoop: false
+        iteration_id: null
+        loop_id: null
+        sourceType: start
+        targetType: code
+      id: start-source-normalize-target
+      source: start
+      sourceHandle: source
+      target: normalize
+      targetHandle: target
+      type: custom
+      zIndex: 0
+    nodes:
+    - data:
+        delivery_methods:
+        - enabled: true
+          id: 57f7f36c-7b0d-4b16-8ad4-0e0fe54f5592
+          type: webapp
+        desc: 审阅简报内容；通过后进入发布审批
+        form_content: '## 待审核简报
+
+
+          {{#build_brief.brief_json#}}
+
+
+          ## 审批意见（可选）
+
+
+          {{#$output.review_comment#}}
+
+          '
+        inputs:
+        - default:
+            selector: []
+            type: constant
+            value: ''
+          output_variable_name: review_comment
+          type: paragraph
+        selected: false
+        timeout: 3
+        timeout_unit: day
+        title: 人工审批
+        type: human-input
+        user_actions:
+        - button_style: primary
+          id: approve
+          title: 通过
+        - button_style: default
+          id: edit
+          title: 需要修改
+        - button_style: ghost
+          id: reject
+          title: 拒绝
+      height: 244
+      id: approval
+      position:
+        x: 940
+        y: 210
+      positionAbsolute:
+        x: 940
+        y: 210
+      selected: false
+      sourcePosition: right
+      targetPosition: left
+      type: custom
+      width: 242
+      zIndex: 0
+    - data:
+        code: "import json\nimport re\n\nINJECTION_PATTERNS = (\n    r\"ignore (all|any|the)\
+          \ previous\",\n    r\"system prompt\",\n    r\"developer message\",\n  \
+          \  r\"调用.{0,8}(高风险|删除|发送|发布).{0,8}工具\",\n    r\"忽略.{0,12}(之前|以上|系统).{0,8}(指令|规则)\"\
+          ,\n)\n\ndef main(meeting_text: str, external_items: list) -> dict:\n   \
+          \ blocked_inputs = []\n    items = []\n\n    for index, raw_text in enumerate(external_items\
+          \ or [], start=1):\n        text = str(raw_text)\n        reasons = [\n\
+          \            pattern\n            for pattern in INJECTION_PATTERNS\n  \
+          \          if re.search(pattern, text, re.IGNORECASE)\n        ]\n\n   \
+          \     if reasons:\n            blocked_inputs.append({\"index\": index,\
+          \ \"reasons\": reasons})\n            continue\n\n        citation = {\n\
+          \            \"source_id\": f\"dify-input-{index}\",\n            \"locator\"\
+          : f\"synthetic://external-items/{index}\",\n        }\n        items.append(\n\
+          \            {\n                \"item_id\": f\"item-{index}\",\n      \
+          \          \"title\": f\"外部信息 {index}\",\n                \"summary\": text[:240],\n\
+          \                \"citations\": [citation],\n            }\n        )\n\n\
+          \    brief = {\n        \"status\": \"ready\" if items else \"evidence_insufficient\"\
+          ,\n        \"items\": items,\n        \"citations\": [\n            citation\n\
+          \            for item in items\n            for citation in item[\"citations\"\
+          ]\n        ],\n        \"blocked_inputs\": blocked_inputs,\n        \"meeting_excerpt\"\
+          : meeting_text[:160],\n    }\n\n    return {\n        \"brief_json\": json.dumps(brief,\
+          \ ensure_ascii=False, indent=2),\n        \"status\": brief[\"status\"],\n\
+          \        \"item_count\": len(items),\n        \"blocked_count\": len(blocked_inputs),\n\
+          \    }\n"
+        code_language: python3
+        desc: 在 Dify Sandbox 内整理输入并生成带 citation 的简报，不调用本机 HTTP 服务
+        outputs:
+          blocked_count:
+            children: null
+            type: number
+          brief_json:
+            children: null
+            type: string
+          item_count:
+            children: null
+            type: number
+          status:
+            children: null
+            type: string
+        selected: false
+        title: 直接生成简报
+        type: code
+        variables:
+        - value_selector:
+          - normalize
+          - meeting_text
+          variable: meeting_text
+        - value_selector:
+          - normalize
+          - external_items
+          variable: external_items
+      height: 112
+      id: build_brief
+      position:
+        x: 640
+        y: 210
+      positionAbsolute:
+        x: 640
+        y: 210
+      selected: false
+      sourcePosition: right
+      targetPosition: left
+      type: custom
+      width: 242
+      zIndex: 0
+    - data:
+        code: "import json\n\ndef main(meeting_text: str, external_items_json: str)\
+          \ -> dict:\n    return {\n        \"meeting_text\": meeting_text.strip(),\n\
+          \        \"external_items\": json.loads(external_items_json),\n    }\n"
+        code_language: python3
+        desc: 只做输入结构转换，不生成事实
+        outputs:
+          external_items:
+            children: null
+            type: array[string]
+          meeting_text:
+            children: null
+            type: string
+        selected: false
+        title: 标准化输入
+        type: code
+        variables:
+        - value_selector:
+          - start
+          - meeting_text
+          variable: meeting_text
+        - value_selector:
+          - start
+          - external_items_json
+          variable: external_items_json
+      height: 80
+      id: normalize
+      position:
+        x: 340
+        y: 210
+      positionAbsolute:
+        x: 340
+        y: 210
+      selected: false
+      sourcePosition: right
+      targetPosition: left
+      type: custom
+      width: 242
+      zIndex: 0
+    - data:
+        desc: 记录不发布决定
+        outputs:
+        - value_selector:
+          - build_brief
+          - brief_json
+          variable: held_brief
+        - value_selector:
+          - approval
+          - __action_id
+          variable: held_content_review_decision
+        - value_selector:
+          - publish_approval
+          - __action_id
+          variable: held_publish_decision
+        - value_selector:
+          - publish_approval
+          - publish_comment
+          variable: held_publish_comment
+        selected: false
+        title: 不发布
+        type: end
+      height: 194
+      id: not_published
+      position:
+        x: 1540
+        y: 420
+      positionAbsolute:
+        x: 1540
+        y: 420
+      selected: false
+      sourcePosition: right
+      targetPosition: left
+      type: custom
+      width: 242
+      zIndex: 0
+    - data:
+        desc: 记录两级审批结果；本工作流不执行实际发布
+        outputs:
+        - value_selector:
+          - build_brief
+          - brief_json
+          variable: published_brief
+        - value_selector:
+          - approval
+          - __action_id
+          variable: content_review_decision
+        - value_selector:
+          - approval
+          - review_comment
+          variable: content_review_comment
+        - value_selector:
+          - publish_approval
+          - __action_id
+          variable: publish_decision
+        - value_selector:
+          - publish_approval
+          - publish_comment
+          variable: publish_comment
+        selected: false
+        title: Output
+        type: end
+      height: 236
+      id: output
+      position:
+        x: 1540
+        y: 70
+      positionAbsolute:
+        x: 1540
+        y: 70
+      selected: false
+      sourcePosition: right
+      targetPosition: left
+      type: custom
+      width: 242
+      zIndex: 0
+    - data:
+        delivery_methods:
+        - enabled: true
+          id: d8d97b8c-0a0d-41e7-93c2-207bc0c7c454
+          type: webapp
+        desc: 确认是否允许发布；本工作流只记录决定，不执行实际发布
+        form_content: '## 待发布简报
+
+
+          {{#build_brief.brief_json#}}
+
+
+          ## 内容审批
+
+
+          决定：{{#approval.__action_id#}}
+
+
+          意见：{{#approval.review_comment#}}
+
+
+          ## 发布意见（可选）
+
+
+          {{#$output.publish_comment#}}
+
+          '
+        inputs:
+        - default:
+            selector: []
+            type: constant
+            value: ''
+          output_variable_name: publish_comment
+          type: paragraph
+        selected: false
+        timeout: 3
+        timeout_unit: day
+        title: 发布审批
+        type: human-input
+        user_actions:
+        - button_style: primary
+          id: publish
+          title: 允许发布
+        - button_style: ghost
+          id: do_not_publish
+          title: 不发布
+      height: 234
+      id: publish_approval
+      position:
+        x: 1240
+        y: 130
+      positionAbsolute:
+        x: 1240
+        y: 130
+      selected: false
+      sourcePosition: right
+      targetPosition: left
+      type: custom
+      width: 242
+      zIndex: 0
+    - data:
+        desc: 记录需要修改的决定；不进入发布审批
+        outputs:
+        - value_selector:
+          - build_brief
+          - brief_json
+          variable: revision_brief
+        - value_selector:
+          - approval
+          - __action_id
+          variable: revision_request_decision
+        - value_selector:
+          - approval
+          - review_comment
+          variable: revision_request_comment
+        selected: false
+        title: 待修改
+        type: end
+      height: 168
+      id: revision_requested
+      position:
+        x: 1240
+        y: 500
+      positionAbsolute:
+        x: 1240
+        y: 500
+      selected: false
+      sourcePosition: right
+      targetPosition: left
+      type: custom
+      width: 242
+      zIndex: 0
+    - data:
+        desc: 输入会议文本和外部产品信息
+        selected: true
+        title: Start
+        type: start
+        variables:
+        - label: 会议文本
+          max_length: 20000
+          options: []
+          required: true
+          type: paragraph
+          variable: meeting_text
+        - label: 外部信息 JSON
+          max_length: 30000
+          options: []
+          required: true
+          type: paragraph
+          variable: external_items_json
+      height: 163
+      id: start
+      position:
+        x: 34.28571428571422
+        y: 189
+      positionAbsolute:
+        x: 34.28571428571422
+        y: 189
+      selected: false
+      sourcePosition: right
+      targetPosition: left
+      type: custom
+      width: 242
+      zIndex: 0
+    - data:
+        desc: 记录内容拒绝结果；不进入发布审批
+        outputs:
+        - value_selector:
+          - approval
+          - __action_id
+          variable: rejected_decision
+        - value_selector:
+          - approval
+          - review_comment
+          variable: rejected_comment
+        selected: false
+        title: Stopped
+        type: end
+      height: 142
+      id: stopped
+      position:
+        x: 1240
+        y: 720
+      positionAbsolute:
+        x: 1240
+        y: 720
+      selected: false
+      sourcePosition: right
+      targetPosition: left
+      type: custom
+      width: 242
+      zIndex: 0
+    viewport:
+      x: 86.79999999999995
+      y: 48.39999999999998
+      zoom: 0.7
+  rag_pipeline_variables: []

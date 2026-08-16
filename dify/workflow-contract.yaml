@@ -1,6 +1,10 @@
-name: local-chief-of-staff-minimum
-version: 1
+name: local-chief-of-staff-dual-runtime
+version: 2
 inputs:
+  query: string
+  run_date:
+    type: string
+    format: date
   meeting_text: string
   external_items:
     type: array
@@ -8,11 +12,32 @@ inputs:
 outputs:
   brief:
     type: object
-    required: [items, citations, status]
+    required: [brief_id, run_date, items, generated_at, status]
+    item_required: [item_id, category, title, summary, action, citations]
+    citation_required: [source_id, title, locator, quote]
   approval:
     type: object
     required: [decision, comment, selected_item_ids, idempotency_key]
+model_contract:
+  provider: deepseek
+  model: deepseek-v4-flash
+  temperature: 0
+  max_tokens: 2048
+  thinking: false
+  response_format: json_object
+  schema_name: evidence_brief
+  max_attempts: 2
+  draft_required: [category, title, summary, action, evidence_ids]
+  evidence_policy:
+    - only_reference_supplied_evidence_ids
+    - reject_unknown_evidence_ids
+    - map_evidence_ids_to_full_citations_after_validation
+runtime_ownership:
+  agent_server_langgraph: owns_its_thread_run_checkpoint_and_approval
+  dify: owns_its_workflow_run_human_input_and_history
+  invariant: never_advance_the_same_business_run_in_both_runtimes
 tool_schema:
+  scope: legacy_http_boundary_experiment_only
   name: build_cited_brief
   method: POST
   path: /v1/course-tools/build-brief
@@ -25,5 +50,8 @@ failure_types:
   - EVIDENCE_INSUFFICIENT
   - EVIDENCE_CONFLICT
   - MODEL_TIMEOUT
+  - MODEL_OUTPUT_INVALID
   - APPROVAL_DUPLICATE
-
+idempotency:
+  agent_server_langgraph: database_key_and_outbox_effect_deduplication
+  dify_code_only: emits_idempotency_key_but_requires_external_persistence_for_cross_run_effect_deduplication

@@ -7,7 +7,7 @@ app:
   use_icon_as_answer_icon: false
 dependencies: []
 kind: app
-version: 0.4.0
+version: 0.7.0
 workflow:
   conversation_variables: []
   environment_variables:
@@ -63,7 +63,7 @@ workflow:
     - data: {isInIteration: false, sourceType: human-input, targetType: if-else}
       id: approval-source-route-target
       source: approval
-      sourceHandle: source
+      sourceHandle: submit
       target: route
       targetHandle: target
       type: custom
@@ -160,7 +160,7 @@ workflow:
         timeout: {max_connect_timeout: 5, max_read_timeout: 30, max_write_timeout: 30}
         title: 生成带来源简报
         type: http-request
-        url: '{{#env.tool_base_url#}}/v1/course-tools/build-brief'
+        url: '{{#env.TOOL_BASE_URL#}}/v1/course-tools/build-brief'
       height: 126
       id: build_brief
       position: {x: 640, y: 210}
@@ -172,22 +172,33 @@ workflow:
       width: 244
     - data:
         desc: 关闭浏览器后重新进入，再提交决定
+        delivery_methods:
+        - enabled: true
+          id: 57f7f36c-7b0d-4b16-8ad4-0e0fe54f5592
+          type: webapp
         form_content: '{{#build_brief.body#}}'
         inputs:
-        - default: approve
-          label: 决定
-          options: [approve, edit, reject]
-          required: true
+        - option_source:
+            selector: []
+            type: constant
+            value: [approve, edit, reject]
+          output_variable_name: decision
           type: select
-          variable: decision
-        - default: ''
-          label: 修改说明
-          required: false
+        - default:
+            selector: []
+            type: constant
+            value: ''
+          output_variable_name: comment
           type: paragraph
-          variable: comment
         selected: false
+        timeout: 3
+        timeout_unit: day
         title: 人工审批
         type: human-input
+        user_actions:
+        - button_style: primary
+          id: submit
+          title: 提交
       height: 126
       id: approval
       position: {x: 940, y: 210}
