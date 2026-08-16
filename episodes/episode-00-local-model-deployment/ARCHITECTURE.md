@@ -27,7 +27,7 @@ flowchart TB
 | 本地模型      | 权重与推理算法         | 在本机生成结果                                       | 权重文件不会自己监听端口                  |
 | DeepSeek      | 模型家族或云端 API     | 本地权重可由 Ollama 加载；云端 API 负责远程推理      | 仅凭名字不能判断数据位置                  |
 
-## 当前主线
+## A 路线：Agent Server / LangGraph
 
 ```text
 Agent Chat UI / Agent Inbox / Studio
@@ -38,9 +38,9 @@ Agent Chat UI / Agent Inbox / Studio
   → Phoenix Trace
 ```
 
-Agent Server 是通用运行状态所有者。业务 SQLite 只保存领域数据：来源、版本、知识候选、审批决定和 outbox。原来的自建 FastAPI Web UI、通用 Webhook、`/healthz`、`/readyz` 和运行列表不再属于主线。
+Agent Server 是 A 路线的通用运行状态所有者。业务 SQLite 只保存 A 路线的领域数据：来源、版本、知识候选、审批决定和 outbox。原来的自建 FastAPI Web UI、通用 Webhook、`/healthz`、`/readyz` 和运行列表不再属于部署主线。
 
-## Dify 替代路线
+## B 路线：Dify
 
 ```text
 Dify UI / API / Trigger
@@ -49,13 +49,13 @@ Dify UI / API / Trigger
   → Ollama 本地模型 或 DeepSeek API
 ```
 
-选 Dify 时，Dify 是唯一运行时。业务逻辑可迁移为 Dify workflow、工具或很小的 domain service，但不要形成：
+Dify 是 B 路线的唯一运行时。课程当前使用 Code + DeepSeek Workflow 在 Dify 内完成证据准备、模型起草、校验、一次修复和 Human Input；业务逻辑也可以是 Dify 工具或很小的 domain service，但不要形成：
 
 ```text
 Dify → 自建通用 FastAPI → Agent Server → LangGraph
 ```
 
-这条链把一次任务拆成多个 Run 所有者，审批、重试和恢复都更难解释。
+这条链把一次任务拆成多个 Run 所有者，审批、重试和恢复都更难解释。课程会同时运行 A、B 的合成样本，但它们是两次独立运行，不共享 Run ID、checkpoint 或审批记录。
 
 ## DeepSeek 的两条路径
 
@@ -82,7 +82,7 @@ Agent Server 或 Dify → https://api.deepseek.com → DeepSeek 云端模型
 | 审批决定与外部副作用 | 业务审批表、幂等键、outbox | Dify 流程加明确的业务幂等记录  |
 | Trace/Eval           | Phoenix 或所选观测后端     | Dify 日志加所选观测后端        |
 
-同一列只能选一条运行时路线。可以做迁移对照，不能让两个运行时同时推进同一个任务。
+课程每一集都在两列分别体现同一个概念。真实任务只能进入一列；可以做相同样本的独立对齐实验，不能让两个运行时同时推进同一个业务 Run。
 
 ## 端口与进程
 

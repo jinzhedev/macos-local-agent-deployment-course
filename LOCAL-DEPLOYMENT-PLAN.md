@@ -1,15 +1,15 @@
 # macOS 私有 Agent 本地部署方案
 
-更新日期：2026-08-15
+更新日期：2026-08-16
 
 ## 结论
 
-当前先做一轮可逆的 P0 验证：用 LangGraph Agent Server 承担 Assistant、Thread、Run、Cron、Store 和 checkpoint，现有 LangGraph 图只保留业务流程；交互、审批和观测分别复用 Agent Chat UI、Agent Inbox 与 Phoenix。不要继续维护一套平行的 FastAPI 运行时。
+课程保留两条同等重要、能够独立运行的实现：
 
-P0 跑通后，再选一个长期运行方案：
+- A：Agent Server 承担 Assistant、Thread、Run、Cron、Store 和 checkpoint；LangGraph 图保留业务流程，Chat UI、Inbox 与 Phoenix 分别承担交互、审批和观测。
+- B：Dify 自托管版承担 Workflow Run、Human Input、Trigger、运行历史和界面；`workflow.code-only.dsl.yml` 在 Dify 内完成证据准备、DeepSeek 起草、校验和审批。
 
-- 方案 A：获得相应许可后，使用 standalone Agent Server、Postgres 与 Redis。
-- 方案 B：使用 Dify 自托管版作为唯一运行时和状态所有者。
+两边共享 `workflow-contract.yaml`、公开合成样本和模型契约，不共享 Run、checkpoint、数据库或审批记录。每一集都演示当集概念在两边如何落地；真正部署某个日常任务时，该任务仍只能选择一个状态所有者。
 
 `langgraph dev` 适合本地开发与集成验证；`langgraph up` 适合用 Docker 做生产形态验证。两者都不应被课程描述成无需许可的长期生产部署。对本人每天依赖的本机 Agent，“只有一个用户”也不降低持久化、恢复和许可要求。
 
@@ -17,8 +17,8 @@ P0 跑通后，再选一个长期运行方案：
 
 | 对象                                | 所有者                           | 本项目保留什么                                 |
 | ----------------------------------- | -------------------------------- | ---------------------------------------------- |
-| Assistant、Thread、Run、Cron、Store | Agent Server 或 Dify，二选一     | 不重复实现运行列表、调度器和通用 Store         |
-| 工作流位置与中断                    | 选定的运行时                     | 业务图中的 node、edge、interrupt 语义          |
+| Assistant、Thread、Run、Cron、Store | 两条实现各自的运行时；单个任务只能归一边 | 不重复实现运行列表、调度器和通用 Store         |
+| 工作流位置与中断                    | Agent Server 与 Dify 分别保存自己的位置 | 业务图中的 node、edge、interrupt 语义          |
 | 来源、版本、去重、候选知识          | 业务 SQLite；长期可迁移 Postgres | schema、迁移、数据质量和备份                   |
 | 审批含义与副作用                    | 业务代码                         | approve/edit/reject、幂等键、outbox            |
 | 模型选择与数据边界                  | 业务配置                         | Ollama/MLX 本地路径、DeepSeek 云端路径、停止线 |
@@ -30,21 +30,20 @@ P0 跑通后，再选一个长期运行方案：
 
 ```mermaid
 flowchart LR
-    U["Agent Chat UI<br/>日常对话"] --> S["Agent Server<br/>Assistant / Thread / Run / Cron / Store"]
-    I["Agent Inbox<br/>审批队列"] --> S
-    T["Studio<br/>开发调试，可选"] --> S
-    W["有来源签名的 Webhook<br/>确有事件接口时才增加"] --> S
-    S --> G["业务 LangGraph<br/>来源 / 简报 / 审批语义"]
-    G --> B["业务 SQLite<br/>来源 / 候选 / outbox"]
-    G --> M{"Provider 路由"}
-    M --> L["Ollama 或 MLX<br/>本机推理"]
-    M --> D["DeepSeek API<br/>云端推理"]
-    S -. OTLP .-> P["Phoenix<br/>Trace / Eval"]
+    C["共同契约 / 合成样本 / 模型参数"] --> G["A：Agent Server + LangGraph"]
+    C --> D["B：Dify Workflow"]
+    U["Chat UI / Inbox / Studio"] --> G
+    W["Dify Web App / Human Input"] --> D
+    G --> B["A 独立状态<br/>Thread / Run / SQLite / outbox"]
+    D --> DB["B 独立状态<br/>Workflow Run / Postgres / Redis"]
+    G --> M["deepseek-v4-flash<br/>或显式本地 Provider"]
+    D --> M
+    G -. OTLP .-> P["Phoenix<br/>Trace / Eval"]
 ```
 
 Studio 是开发工具，不是严格离线界面；使用 DeepSeek API 时，请求正文会离开 Mac。只有自托管 UI、运行时、观测和本地 Provider 全部留在本机，才可以称为全本地路径。
 
-## 三、P0：一天内完成的集成验证
+## 三、P0：两条运行时分别完成集成验证
 
 ### 1. 启动 Agent Server
 
@@ -132,19 +131,27 @@ Webhook 只用于 GitHub push、表单提交、文件同步完成等真实事件
 
 `langgraph dev` 的本地持久化只用于 P0。长期方案必须在所选运行时上重新做同一演练。
 
-## 四、长期方案的二选一
+### 7. 独立验证 Dify
+
+使用 OrbStack 启动 Dify `1.16.1`，配置 DeepSeek `deepseek-v4-flash`，导入 `dify/workflow.code-only.dsl.yml`。这条路线不启动 Agent Server，也不调用 `local-secretary:8765`。
+
+用与 A 路线相同的 `query`、`run_date` 和公开合成资料运行，依次检查：模型参数、`evidence_id` 白名单、最多一次语义修复、Human Input、`selected_item_ids`、关闭页面后的恢复，以及未知条目 ID 的失败关闭。具体步骤见 `dify/smoke-test.md`。
+
+Dify 产生 `idempotency_key` 只是契约输出；没有持久化去重记录时，不把它等同于 LangGraph 路线的 approvals 表和 outbox 效果去重。
+
+## 四、两种实现与任务级选择
 
 | 判断项     | A：standalone Agent Server                        | B：Dify 自托管                               |
 | ---------- | ------------------------------------------------- | -------------------------------------------- |
 | 适合       | 已有 LangGraph 业务图，希望保留代码控制与标准 SDK | 更重视可视化编排、内置管理界面和社区部署路径 |
 | 状态所有者 | Agent Server                                      | Dify                                         |
 | 持久依赖   | Postgres、Redis、容器运行时                       | Dify Compose 的完整依赖集合                  |
-| 审批入口   | Agent Inbox 或自定义很薄的业务 UI                 | Dify 内置流程能力；不足时再评估插件/小扩展   |
+| 审批入口   | Agent Inbox 或自定义很薄的业务 UI                 | Dify Web App / Human Input；两人分离需投递渠道或自定义前端 |
 | 定时       | Agent Server Cron                                 | Dify Trigger/调度能力                        |
 | Webhook    | Runs API 或少量 custom route                      | Dify Trigger/API                             |
 | 主要约束   | 生产使用许可和 LangSmith 部署边界                 | 容器数量、资源占用、升级与 Dify 许可边界     |
 
-禁止的组合是 `Dify → 自建通用 FastAPI → Agent Server`。如果选 Dify，就让 Dify 拥有该任务状态；如果选 Agent Server，Dify 不再充当同一任务的第二个运行时。
+课程和代码库同时保留 A、B 两种实现，但单个业务任务不能双写。禁止的组合是 `Dify → 自建通用 FastAPI → Agent Server`，也禁止同一个 Webhook 同时触发两个运行时并写同一结果。如果任务选 Dify，就让 Dify 拥有该任务状态；如果任务选 Agent Server，Dify 只运行自己的对照样本或其它任务。
 
 ## 五、进程管理与重启
 
@@ -158,7 +165,7 @@ Webhook 只用于 GitHub push、表单提交、文件同步完成等真实事件
 
 ### 方案 B
 
-按 Dify Compose 管理容器。先看 `docker compose ps` 和目标容器日志，再选择单容器重启或整套重启。升级前备份数据库、对象存储和配置，并保留回退版本。
+按 Dify Compose 管理容器。先看 `docker compose ps` 和目标容器日志，再选择单容器重启或整套重启。`init_permissions` 是一次性任务，退出码为 0 时显示 `Exited` 属于正常状态。画布一直显示“同步数据中”时先检查 `api_websocket`、Nginx 的 `/socket.io/` 路由和 `NEXT_PUBLIC_SOCKET_URL`。升级前备份数据库、对象存储和配置，并保留回退版本。
 
 模型层独立处理：
 
@@ -176,7 +183,7 @@ swap 很大通常不必重启 Mac。先停止占内存最多的模型服务和�
 
 ## 七、验收门槛
 
-P0 只有同时满足这些条件才进入长期选型：
+一条运行时只有满足自己的条件，才进入该路线的长期验证：
 
 - Chat UI 能创建并继续 Thread。
 - Inbox 的 accept/edit/ignore 与业务 approve/edit/reject 可映射；respond 在没有反馈重写分支时保持关闭。
@@ -185,8 +192,10 @@ P0 只有同时满足这些条件才进入长期选型：
 - Cron 显式时区，禁用创建、启用、删除均可验证。
 - 进程重启后原 Thread 可恢复，重复审批没有第二次副作用。
 - 集成改动没有触及超过三分之一的业务图。
+- Dify 另需通过 Code + DeepSeek 导入、Human Input、`selected_item_ids`、恢复与导出重导入。
+- 两条路线使用同一模型契约，但 Run ID、暂停状态和审批记录互不读取。
 
-如果集成迫使重写超过三分之一的图，或审批界面仍需要大规模自建，停止继续补 UI，转而评估 Dify。长期方案确定后，再做 24 小时、72 小时和 7 天分层运行记录；短测不能写成长期稳定性结论。
+如果 Agent Server 集成迫使重写超过三分之一的图，或审批界面仍需要大规模自建，停止该路线的 P0 并记录差距；Dify 路线仍按自己的验收表继续。某个日常任务确定状态所有者后，再在该运行时上做 24 小时、72 小时和 7 天分层记录；短测不能写成长期稳定性结论。
 
 ## 八、当前实测状态
 
@@ -203,6 +212,10 @@ P0 只有同时满足这些条件才进入长期选型：
 | Agent Inbox 三种启用响应与 respond 隐藏的 UI 联调 | 待执行           |
 | Phoenix Trace UI 联调                             | 待执行           |
 | standalone Agent Server + Postgres + Redis        | 待许可与部署选择 |
-| Dify 作为唯一运行时                               | 待选型           |
+| Dify 1.16.1 + OrbStack Compose                    | 本机部署通过；长期运行未验证 |
+| Dify Code + DeepSeek 版                           | 对齐修改完成；导入、运行、恢复与重导入待用户执行 |
+| Dify 两级审批对照                                 | 已导出 `workflow.double-check.dsl.yml`；不进入本集验收 |
+| Dify 局域网入口                                   | `*:8080` 和本机双地址通过；第二台设备待执行 |
+| Dify 长期运行证据                                 | 尚未完成；不能由短测替代 24/72 小时与 7 天记录 |
 
-官方资料入口见 [REFERENCES.md](REFERENCES.md)，实际测试命令与边界见 [TEST-REPORT.md](TEST-REPORT.md)。
+官方资料入口见 [REFERENCES.md](trainer/REFERENCES.md)，实际测试命令与边界见 [TEST-REPORT.md](trainer/TEST-REPORT.md)。

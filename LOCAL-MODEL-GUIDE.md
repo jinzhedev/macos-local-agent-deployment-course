@@ -88,14 +88,14 @@ Cloud adapter 不发送本地专有的 `enable_thinking`。供应商需要其它
 
 ## 4. fallback 规则
 
-| 场景 | 结果 |
-|---|---|
-| Private + Local timeout / unavailable | 停止，`private_data_stays_local` |
-| Public + Cloud 429 / timeout / unavailable | 可转已通过同一 Eval 的 Local |
-| Public + Local unavailable | 配置允许时可转 Cloud |
-| 401 / 403 | 停止并修复凭据 |
-| 非法 JSON 或业务 schema 失败 | 格式修复最多一次，不用换 Provider 掩盖 |
-| Fake 出现在真实运行配置 | 配置错误，停止 |
+| 场景                                       | 结果                                   |
+| ------------------------------------------ | -------------------------------------- |
+| Private + Local timeout / unavailable      | 停止，`private_data_stays_local`       |
+| Public + Cloud 429 / timeout / unavailable | 可转已通过同一 Eval 的 Local           |
+| Public + Local unavailable                 | 配置允许时可转 Cloud                   |
+| 401 / 403                                  | 停止并修复凭据                         |
+| 非法 JSON 或业务 schema 失败               | 格式修复最多一次，不用换 Provider 掩盖 |
+| Fake 出现在真实运行配置                    | 配置错误，停止                         |
 
 每次 attempt 记录 Provider、模型、耗时、错误类型和停止原因。成功降级还要记录 `degraded_from`。
 
@@ -114,15 +114,15 @@ Cloud adapter 不发送本地专有的 `enable_thinking`。供应商需要其它
 
 ## 常见失败
 
-| 现象 | 检查 | 动作 |
-|---|---|---|
-| 首次启动很久无响应 | 缓存是否仍在下载 | 等待单一下载进程，不重复启动 |
-| 预检只有 swap 失败 | 系统运行时长和重型应用 | 关闭应用或重启，再跑预检 |
-| `/health` 可用但 Doctor 失败 | 模型 ID、JSON mode、服务日志 | 保留 Doctor 报告，修复后重跑 |
-| Cloud 返回 429 | 错误类型和数据等级 | Public 可降级；Private 不应调用 Cloud |
-| Cloud 返回未知参数 | 请求体是否混入本地字段 | 检查 Cloud adapter 与 contract test |
-| 成本为 `null` | 当前价格是否已配置 | 使用官方当前价格；不要填估计值 |
-| 引用了不存在的 evidence ID | 业务校验 | 整份草稿失败，不补造 Citation |
+| 现象                         | 检查                         | 动作                                  |
+| ---------------------------- | ---------------------------- | ------------------------------------- |
+| 首次启动很久无响应           | 缓存是否仍在下载             | 等待单一下载进程，不重复启动          |
+| 预检只有 swap 失败           | 系统运行时长和重型应用       | 关闭应用或重启，再跑预检              |
+| `/health` 可用但 Doctor 失败 | 模型 ID、JSON mode、服务日志 | 保留 Doctor 报告，修复后重跑          |
+| Cloud 返回 429               | 错误类型和数据等级           | Public 可降级；Private 不应调用 Cloud |
+| Cloud 返回未知参数           | 请求体是否混入本地字段       | 检查 Cloud adapter 与 contract test   |
+| 成本为`null`                 | 当前价格是否已配置           | 使用官方当前价格；不要填估计值        |
+| 引用了不存在的 evidence ID   | 业务校验                     | 整份草稿失败，不补造 Citation         |
 
 ## 公开证据边界
 

@@ -1,8 +1,8 @@
 # macOS 本地运行资产
 
-## 当前主线
+## 两条运行时
 
-Episode 00 的 P0 使用 Agent Server：
+Episode 00 的 A 路线使用 Agent Server：
 
 ```bash
 uv sync --frozen --extra agent-server --extra dev
@@ -10,6 +10,8 @@ uv run langgraph dev --no-browser --host 127.0.0.1 --port 2024
 ```
 
 P0 由本人手动启动并保留前台日志。不要把 `langgraph dev` 注册为长期 `launchd` 服务；它会明确提示自己只用于开发和测试。
+
+B 路线使用 OrbStack 与 Dify Compose，导入 `dify/workflow.code-only.dsl.yml`。两边使用同一 contract 与公开合成样本，但各自保存 Run；不要把两套服务串联起来。
 
 ## 健康与业务检查
 
@@ -26,7 +28,7 @@ curl -fsS http://127.0.0.1:2024/assistants/search \
 
 本地模型另行探测：Ollama 使用 `/api/tags`；MLX 使用实际模型服务端点。DeepSeek API 没有本机进程可检查或重启。
 
-## 长期运行二选一
+## 长期运行的任务级选择
 
 ### standalone Agent Server
 
@@ -34,7 +36,7 @@ curl -fsS http://127.0.0.1:2024/assistants/search \
 
 ### Dify
 
-按 Dify 官方 Compose 管理完整容器集合。Dify 成为唯一 Run/checkpoint 所有者，不再经过旧 FastAPI 和 Agent Server。
+按 Dify 官方 Compose 管理完整容器集合。Dify 成为分配给它的任务的唯一 Run/checkpoint 所有者，不再经过旧 FastAPI 和 Agent Server。
 
 详细比较见 [本地部署方案](../LOCAL-DEPLOYMENT-PLAN.md)。
 

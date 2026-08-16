@@ -1,6 +1,6 @@
 # Episode 00：把私有 Agent 跑稳，而不是再造运行时
 
-这一集只做部署操作：把已有 LangGraph 业务图接入成熟运行时，跑通对话、审批、定时、观测和重启恢复。涉及的概念只解释到足以完成操作；完整状态机、队列、SRE 和发布工程放在 Agent 生产工程师系列。
+这一集只做部署操作：分别把 Agent Server / LangGraph 和 Dify 两个私有 Agent 跑起来，使用同一业务契约与 DeepSeek 模型参数，跑通审批和重启恢复。涉及的概念只解释到足以完成操作；完整状态机、队列、SRE 和发布工程放在 Agent 生产工程师系列。
 
 本集不再把自建 FastAPI Web UI、运行列表、通用 Webhook、健康检查和调度器当作主线。理解一个运行时，不等于重新实现它。
 
@@ -12,39 +12,38 @@
 - 能说明哪些工作适合 Cron，哪些工作才值得接 Webhook。
 - 能创建带 `Asia/Shanghai` 时区的禁用 Cron，检查无误后启用或删除。
 - 能停止并重启 Agent Server，再查询原 Thread/checkpoint 并继续审批。
+- 能独立启动 Dify，导入 Code + DeepSeek 工作流，让 Run 停在 Human Input，并使用 `selected_item_ids` 处理条目子集。
+- 能停止并恢复 Dify，查询原 Workflow Run 与 Human Input，而不是创建新 Run 冒充恢复。
 - 能说明 `langgraph dev`、`langgraph up`、standalone Agent Server 与 Dify 的使用边界。
-- 能根据许可、资源与 UI 需求，在 Agent Server 和 Dify 之间选择唯一长期运行时。
+- 能说明课程为何保留两条实现，同时为一个真实任务选择唯一状态所有者。
 
 完整部署决策见 [本地部署方案](../../LOCAL-DEPLOYMENT-PLAN.md)，组件关系见 [架构说明](ARCHITECTURE.md)。
 
-## 课程结构（约 45 分钟）
+## 课程结构（约 60 分钟）
 
 | 时间        | 内容                            | 现场动作                                 | 可检查产出                    |
 | ----------- | ------------------------------- | ---------------------------------------- | ----------------------------- |
 | 00:00–06:00 | 六层架构与所有权                | 标出运行时状态、业务数据、模型与进程     | 一张状态所有权图              |
 | 06:00–11:00 | 复用什么、自己写什么            | 删除“自建通用运行时”清单                 | 保留/复用边界表               |
-| 11:00–18:00 | Agent Server 手动基线           | 启动、检查 `/ok`、搜索 Assistant         | Server 与 graph 可用证据      |
-| 18:00–25:00 | DeepSeek、Thread 与审批         | 创建 Run，查看 interrupt，接受审批       | Thread、Run、checkpoint、结果 |
-| 25:00–31:00 | Chat UI、Inbox、Studio、Phoenix | 逐个连接同一 Agent Server                | 四个界面的职责                |
-| 31:00–36:00 | Cron 与 Webhook                 | 创建禁用 Cron；判断是否需要 domain route | 时区、触发与幂等边界          |
-| 36:00–41:00 | 重启恢复                        | 重启 Server，查询原 Thread，继续审批     | 同一 checkpoint、一次副作用   |
-| 41:00–45:00 | 长期二选一与停止线              | 比较 standalone Agent Server 与 Dify     | 下一步选择和未测项            |
+| 11:00–20:00 | Agent Server / LangGraph 基线   | 启动、检查 `/ok`、创建 DeepSeek Run      | Thread、Run、interrupt、结果  |
+| 20:00–28:00 | Chat UI、Inbox、Studio、Phoenix | 逐个连接同一 Agent Server                | 四个界面的职责                |
+| 28:00–40:00 | Dify Code + DeepSeek            | 导入 DSL、运行到 Human Input、筛选条目   | Workflow Run、节点输出、审批  |
+| 40:00–47:00 | Cron、Trigger 与 Webhook        | 比较两边触发方式，判断 domain route      | 时区、触发与幂等边界          |
+| 47:00–56:00 | 两边分别重启恢复                | 查询原 checkpoint 与原 Human Input       | 两份独立恢复证据              |
+| 56:00–60:00 | 任务级状态选择与停止线          | 比较许可、资源与持久化                   | 适用边界和未测项              |
 
 ## 1. 认识当前架构
 
 ```text
-Chat UI / Agent Inbox / Studio
-              ↓
-Agent Server：Assistant / Thread / Run / Cron / Store / checkpoint
-              ↓
-业务 LangGraph：来源 → 简报 → 审批 → 有界副作用
-       ↙              ↓                 ↘
-业务 SQLite       Ollama / MLX       DeepSeek API
-                         \             /
-                          Phoenix Trace
+共同：公开合成输入 + Brief/Approval contract + DeepSeek 参数
+
+A. Chat UI / Inbox → Agent Server → LangGraph → 业务 SQLite → Phoenix
+B. Dify Web App    → Dify Workflow → Dify Postgres / Redis / Run History
+
+A、B 各自创建 Run、保存暂停位置和审批记录；不相互继续同一任务。
 ```
 
-Agent Server 保存通用运行状态；业务 SQLite 保存来源、候选、审批结果和 outbox。不要让两者都保存“当前跑到哪个节点”。
+Agent Server 保存 A 路线的通用运行状态；业务 SQLite 保存 A 路线的来源、候选、审批结果和 outbox。Dify 保存 B 路线的 Workflow Run 与 Human Input。不要把任一条路线的“当前跑到哪个节点”复制到另一边。
 
 ## 2. 手动启动 Agent Server
 
@@ -124,7 +123,13 @@ Agent Chat UI 和 Inbox 都连接同一个 Agent Server。Inbox 示例代码存�
 
 Chat UI 按官方仓库执行 `pnpm install && pnpm dev`，首次设置 URL 为 `http://localhost:2024`、Graph ID 为 `local_secretary`。Inbox 当前仓库使用 `yarn install && yarn dev`，在 Settings 中添加相同 URL 与 Graph ID。Node 项目通常使用 pnpm，但这里尊重 Inbox 仓库自己的包管理约定。
 
-## 5. 选择 Cron 还是 Webhook
+## 5. 独立运行 Dify
+
+使用 OrbStack 启动固定版本 Dify `1.16.1`，安装并配置 DeepSeek，导入 `dify/workflow.code-only.dsl.yml`。这份 DSL 不启动 Agent Server，也不调用本机 `local-secretary:8765`。
+
+主链为“准备证据 → DeepSeek 起草 → 校验 → 最多修复一次 → Human Input → 应用 `selected_item_ids`”。使用与 A 路线相同的 `query`、`run_date` 和公开合成资料；Dify 只保存自己的 Workflow Run。完整输入与验收见 [Dify smoke test](../../dify/smoke-test.md)。
+
+## 6. 选择 Cron、Trigger 还是 Webhook
 
 | 方式              | 适合                                        | 操作判断                           |
 | ----------------- | ------------------------------------------- | ---------------------------------- |
@@ -136,7 +141,7 @@ Cron 创建时显式设置 `timezone: Asia/Shanghai`，先 `enabled: false`。�
 
 Webhook 先问三个问题：来源签名能否验证、事件 ID 能否作为幂等键、失败后谁负责重试。Agent Server 已提供 Runs API 和完成回调；只有第三方 payload 必须验签与转换时，才在 `http.app` 中增加一条 domain route。不要再建独立 Run 表、调度器和通用审批 API。
 
-## 6. 健康、重启与恢复
+## 7. 健康、重启与恢复
 
 检查分三层：
 
@@ -157,7 +162,9 @@ Webhook 先问三个问题：来源签名能否验证、事件 ID 能否作为�
 
 进程重启与任务恢复是两件事。进程管理器只负责重新拉起；Thread/checkpoint、业务幂等键和 outbox 决定任务能否安全继续。
 
-## 7. 长期部署只能二选一
+Dify 也要单独演练：Run 停在 Human Input 时停止并恢复 Compose，从运行历史打开同一个 Run 再提交。表单恢复和顶层 Run 状态要分开记录；不要用新 Run 代替原 Run。
+
+## 8. 课程双实现，任务单状态所有者
 
 ### A. standalone Agent Server
 
@@ -165,18 +172,18 @@ Webhook 先问三个问题：来源签名能否验证、事件 ID 能否作为�
 
 ### B. Dify 自托管
 
-Dify 成为 Assistant/Run/Trigger/UI 的唯一状态所有者，调用 Ollama 或 DeepSeek。不要再经过一套自建通用 FastAPI 再进入 LangGraph。Dify Compose 依赖较多，选它要接受更高内存、容器升级和备份成本。
+Dify 成为分配给它的任务的 Run/Trigger/UI 唯一状态所有者，调用 Ollama 或 DeepSeek。不要再经过一套自建通用 FastAPI 再进入 LangGraph。Dify Compose 依赖较多，选它要接受更高内存、容器升级和备份成本。
 
-如果 P0 接入要求改动超过三分之一业务图，或 Inbox 仍需要大规模自建审批 UI，停止继续补界面，转做 Dify 验证。
+课程在每一集保留 A、B 两条实现，用相同 contract 做比较；真实任务只能分配给其中一边。若某一路线需要大规模改写业务契约，停止该路线并如实记录差距，不用另一条路线的结果代替。
 
 ## 停止线
 
 - `langgraph dev` 被当成长期开机服务：停止，进入正式选型。
-- Agent Server 和业务 SQLite 同时保存流程当前位置：停止，收回到唯一状态所有者。
+- Agent Server、Dify 或业务 SQLite 同时保存同一任务的位置：停止，收回到该任务唯一状态所有者。
 - 私有输入在本地模型失败后自动转 DeepSeek：停止，改为显式人工选择。
 - Webhook 没有来源签名、时间戳或幂等键：拒绝接收。
 - Phoenix、日志或 Trace 出现 API Key：先修脱敏，再继续联调。
 - 本地模型持续高 memory pressure、频繁 swap 或外接盘掉线：停模型，降模型/上下文/并发。
-- Chat UI/Inbox 接入迫使重写超过三分之一业务图：停止并评估 Dify。
+- 任一 UI 接入迫使重写超过三分之一业务契约：停止该路线并记录差距。
 
 现场命令、画面和验收见 [recording](recording/)。旧 FastAPI 路径仅保留为运行时机制实验，不再是 Episode 00 部署目标。
