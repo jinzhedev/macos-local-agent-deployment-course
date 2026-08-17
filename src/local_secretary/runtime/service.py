@@ -27,7 +27,8 @@ class RunService:
 
     def start(self, run_date: date, query: str) -> RunRecord:
         existing = self.db.one(
-            "SELECT * FROM runs WHERE run_date=? AND status IN ('running', 'waiting_approval', 'completed')",
+            "SELECT * FROM runs WHERE run_date=? "
+            "AND status IN ('running', 'waiting_approval', 'completed')",
             (run_date.isoformat(),),
         )
         if existing:
@@ -45,12 +46,14 @@ class RunService:
         self._insert_run(record)
         config = {"configurable": {"thread_id": record.thread_id}}
         try:
-            with self.traces.span(run_id, "daily_run", attributes={"query": query}) as root_span:
-                with self.traces.span(run_id, "langgraph_start", parent_span_id=root_span):
-                    self.graph.graph.invoke(
-                        {"run_id": run_id, "run_date": run_date.isoformat(), "query": query},
-                        config=config,
-                    )
+            with (
+                self.traces.span(run_id, "daily_run", attributes={"query": query}) as root_span,
+                self.traces.span(run_id, "langgraph_start", parent_span_id=root_span),
+            ):
+                self.graph.graph.invoke(
+                    {"run_id": run_id, "run_date": run_date.isoformat(), "query": query},
+                    config=config,
+                )
             self._update_status(run_id, "waiting_approval")
         except Exception as exc:
             self._fail(run_id, exc)

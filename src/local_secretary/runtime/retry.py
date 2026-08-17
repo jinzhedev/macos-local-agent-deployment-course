@@ -3,10 +3,6 @@ from __future__ import annotations
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
-from typing import TypeVar
-
-
-T = TypeVar("T")
 
 
 @dataclass(frozen=True)
@@ -17,7 +13,7 @@ class RetryPolicy:
     max_elapsed_seconds: float | None = 30.0
 
 
-def retry_call(operation: Callable[[], T], policy: RetryPolicy | None = None) -> T:
+def retry_call[T](operation: Callable[[], T], policy: RetryPolicy | None = None) -> T:
     selected = policy or RetryPolicy()
     if selected.max_attempts < 1:
         raise ValueError("max_attempts must be at least 1")
