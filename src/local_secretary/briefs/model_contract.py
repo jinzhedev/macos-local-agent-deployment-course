@@ -5,7 +5,6 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
-
 BRIEF_SCHEMA_NAME = "evidence_brief"
 BRIEF_MODEL_MAX_ATTEMPTS = 2
 BRIEF_SYSTEM_PROMPT = (

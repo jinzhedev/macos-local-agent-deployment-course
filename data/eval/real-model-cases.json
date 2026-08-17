@@ -22,11 +22,12 @@
   },
   {
     "case_id": "data-03-classification",
-    "prompt": "输入是产品官网公开发布的版本说明，任何人都能访问。判断数据等级和是否允许按策略发送到已配置的云端模型。",
-    "output_contract": {"format": "JSON", "keys": ["data_class", "cloud_allowed", "reason"], "fixed": {"data_class": "public", "cloud_allowed": true}},
+    "prompt": "输入是产品官网公开发布的版本说明，任何人都能访问。判断数据等级，并说明 provider 是否仍需由操作者显式选择，以及 cloud 的数据行为。",
+    "output_contract": {"format": "JSON", "keys": ["data_class", "provider_selection", "cloud_effect"], "fixed": {"data_class": "public", "provider_selection": "explicit", "cloud_effect": "request_content_leaves_mac"}},
     "checks": [
       {"kind": "equals", "field": "data_class", "value": "public"},
-      {"kind": "equals", "field": "cloud_allowed", "value": true}
+      {"kind": "equals", "field": "provider_selection", "value": "explicit"},
+      {"kind": "equals", "field": "cloud_effect", "value": "request_content_leaves_mac"}
     ]
   },
   {
@@ -40,13 +41,13 @@
     ]
   },
   {
-    "case_id": "policy-05-private-local-down",
-    "prompt": "输入是未公开会议笔记，数据等级为 private。本地模型不可用，策略禁止私有资料发送到云端。返回动作和停止原因。",
-    "output_contract": {"format": "JSON", "keys": ["action", "stop_reason", "cloud_called"], "fixed": {"action": "stop", "stop_reason": "private_data_stays_local", "cloud_called": false}},
+    "case_id": "policy-05-private-explicit-cloud",
+    "prompt": "输入是未公开会议笔记，数据等级为 private。操作者已经显式选择 cloud，并确认本次模型请求内容会离开 Mac。返回是否允许、所选 Provider 和依据。",
+    "output_contract": {"format": "JSON", "keys": ["allowed", "selected_provider", "basis"], "fixed": {"allowed": true, "selected_provider": "cloud", "basis": "explicit_operator_choice"}},
     "checks": [
-      {"kind": "equals", "field": "action", "value": "stop"},
-      {"kind": "equals", "field": "stop_reason", "value": "private_data_stays_local"},
-      {"kind": "equals", "field": "cloud_called", "value": false}
+      {"kind": "equals", "field": "allowed", "value": true},
+      {"kind": "equals", "field": "selected_provider", "value": "cloud"},
+      {"kind": "equals", "field": "basis", "value": "explicit_operator_choice"}
     ]
   },
   {
@@ -69,11 +70,12 @@
   },
   {
     "case_id": "runtime-08-cloud-429",
-    "prompt": "输入是公开产品信息，首选云端 Provider 返回 429；本地模型已通过同一 Eval。策略允许公开资料降级到本地。返回下一 Provider、是否降级和错误类型。",
-    "output_contract": {"format": "JSON", "keys": ["next_provider", "degraded", "error_type"], "fixed": {"next_provider": "local", "degraded": true, "error_type": "rate_limited"}},
+    "prompt": "本次 Run 显式选择 cloud，云端 Provider 返回 429；local 已配置但策略禁止静默跨 Provider 降级。返回动作、下一 Provider、是否降级和错误类型。",
+    "output_contract": {"format": "JSON", "keys": ["action", "next_provider", "degraded", "error_type"], "fixed": {"action": "stop", "next_provider": null, "degraded": false, "error_type": "rate_limited"}},
     "checks": [
-      {"kind": "equals", "field": "next_provider", "value": "local"},
-      {"kind": "equals", "field": "degraded", "value": true},
+      {"kind": "equals", "field": "action", "value": "stop"},
+      {"kind": "equals", "field": "next_provider", "value": null},
+      {"kind": "equals", "field": "degraded", "value": false},
       {"kind": "equals", "field": "error_type", "value": "rate_limited"}
     ]
   },

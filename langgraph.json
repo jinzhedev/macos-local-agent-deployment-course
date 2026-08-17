@@ -2,7 +2,8 @@
   "$schema": "https://langgra.ph/schema.json",
   "dependencies": ["."],
   "graphs": {
-    "local_secretary": "./src/local_secretary/agent_server.py:graph"
+    "local_secretary": "./src/local_secretary/agent_server.py:graph",
+    "supply_research": "./src/local_secretary/supply_research_server.py:graph"
   },
   "env": ".env",
   "python_version": "3.12"

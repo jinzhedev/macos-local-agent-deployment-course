@@ -4,6 +4,8 @@ import os
 from dataclasses import dataclass
 from pathlib import Path
 
+from local_secretary.env import load_dotenv
+
 
 @dataclass(frozen=True)
 class Settings:
@@ -31,6 +33,7 @@ class Settings:
 
     @classmethod
     def load(cls, root: Path | None = None) -> Settings:
+        load_dotenv()
         project_root = (root or Path.cwd()).resolve()
         allowlist = os.getenv("LOCAL_SECRETARY_FETCH_ALLOWLIST", "example.com,localhost,127.0.0.1")
         webhook_token_file = os.getenv("LOCAL_SECRETARY_WEBHOOK_TOKEN_FILE")

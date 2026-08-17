@@ -6,7 +6,6 @@ from enum import StrEnum
 
 from local_secretary.providers.base import (
     Provider,
-    ProviderErrorCode,
     ProviderKind,
     ProviderRequestError,
 )
@@ -44,17 +43,23 @@ class ProviderRouteStopped(RuntimeError):
 
 
 class ProviderRouter:
-    """Apply explicit data-boundary and fallback rules around provider adapters."""
+    """Call exactly the provider selected for this run.
 
-    FALLBACK_ERRORS = {
-        ProviderErrorCode.TIMEOUT,
-        ProviderErrorCode.RATE_LIMITED,
-        ProviderErrorCode.UNAVAILABLE,
-    }
+    ``data_class`` remains part of the audit record, but it no longer decides which
+    provider may run.  Sending request content to a cloud provider is an explicit
+    operator choice.  A failed provider is never replaced silently by another one.
+    """
 
-    def __init__(self, *, local: Provider | None, cloud: Provider | None):
+    def __init__(
+        self,
+        *,
+        local: Provider | None,
+        cloud: Provider | None,
+        fake: Provider | None = None,
+    ):
         self.local = local
         self.cloud = cloud
+        self.fake = fake
 
     def complete_json(
         self,
@@ -66,69 +71,46 @@ class ProviderRouter:
         input_version: str,
         prefer: ProviderKind,
     ) -> RoutedCompletion:
-        providers = self._route(data_class, prefer)
+        provider = self._selected_provider(prefer)
         attempts: list[ProviderAttempt] = []
-        degraded_from: str | None = None
-        for index, provider in enumerate(providers):
-            started = time.perf_counter()
-            try:
-                payload = provider.complete_json(system, user, schema_name)
-            except ProviderRequestError as exc:
-                attempts.append(
-                    ProviderAttempt(
-                        provider=provider.kind.value,
-                        model=provider.model,
-                        duration_seconds=round(time.perf_counter() - started, 6),
-                        error_type=exc.code.value,
-                        stop_reason=(
-                            "fallback"
-                            if index + 1 < len(providers)
-                            else (
-                                "private_data_stays_local"
-                                if data_class is DataClass.PRIVATE
-                                else "provider_failed"
-                            )
-                        ),
-                    )
-                )
-                if exc.code not in self.FALLBACK_ERRORS or index + 1 == len(providers):
-                    raise ProviderRouteStopped(
-                        "private_data_stays_local"
-                        if data_class is DataClass.PRIVATE
-                        else "provider_failed",
-                        tuple(attempts),
-                    ) from exc
-                degraded_from = provider.kind.value
-                continue
+        started = time.perf_counter()
+        try:
+            payload = provider.complete_json(system, user, schema_name)
+        except ProviderRequestError as exc:
             attempts.append(
                 ProviderAttempt(
                     provider=provider.kind.value,
                     model=provider.model,
                     duration_seconds=round(time.perf_counter() - started, 6),
-                    error_type=None,
-                    stop_reason=None,
+                    error_type=exc.code.value,
+                    stop_reason="selected_provider_failed",
                 )
             )
-            return RoutedCompletion(
-                payload=payload,
-                actual_provider=provider.kind.value,
-                actual_model=provider.model,
-                input_version=input_version,
-                degraded_from=degraded_from,
-                attempts=tuple(attempts),
+            raise ProviderRouteStopped("selected_provider_failed", tuple(attempts)) from exc
+        attempts.append(
+            ProviderAttempt(
+                provider=provider.kind.value,
+                model=provider.model,
+                duration_seconds=round(time.perf_counter() - started, 6),
+                error_type=None,
+                stop_reason=None,
             )
-        raise ProviderRouteStopped("no_provider_configured", tuple(attempts))
+        )
+        return RoutedCompletion(
+            payload=payload,
+            actual_provider=provider.kind.value,
+            actual_model=provider.model,
+            input_version=input_version,
+            degraded_from=None,
+            attempts=tuple(attempts),
+        )
 
-    def _route(self, data_class: DataClass, prefer: ProviderKind) -> list[Provider]:
-        if data_class is DataClass.PRIVATE:
-            if self.local is None:
-                raise ProviderRouteStopped("private_data_stays_local", ())
-            return [self.local]
-        primary = self.cloud if prefer is ProviderKind.CLOUD else self.local
-        fallback = self.local if prefer is ProviderKind.CLOUD else self.cloud
-        route = [provider for provider in (primary, fallback) if provider is not None]
-        if not route:
+    def _selected_provider(self, selected: ProviderKind) -> Provider:
+        provider = {
+            ProviderKind.LOCAL: self.local,
+            ProviderKind.CLOUD: self.cloud,
+            ProviderKind.FAKE: self.fake,
+        }[selected]
+        if provider is None:
             raise ProviderRouteStopped("no_provider_configured", ())
-        if any(provider.kind is ProviderKind.FAKE for provider in route):
-            raise ProviderRouteStopped("fake_not_allowed_for_real_run", ())
-        return route
+        return provider

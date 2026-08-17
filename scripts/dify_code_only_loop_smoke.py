@@ -33,6 +33,8 @@ from typing import Any
 
 import httpx
 
+from local_secretary.env import load_dotenv
+
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_BASE_URL = "http://127.0.0.1:8080/v1"
 DEFAULT_QUERY = "用公开合成资料生成一份私有简报"
@@ -60,26 +62,6 @@ def load_inputs(run_date: str) -> dict[str, Any]:
 
 def _headers(api_key: str) -> dict[str, str]:
     return {"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"}
-
-
-def _load_env_file(path: Path) -> None:
-    """Load ``KEY=VALUE`` pairs from ``.env`` into ``os.environ``.
-
-    Existing environment variables win over the file, matching the convention
-    that shell exports are the source of truth and ``.env`` fills the gaps.
-    """
-    if not path.exists():
-        return
-    for raw in path.read_text(encoding="utf-8").splitlines():
-        line = raw.strip()
-        if not line or line.startswith("#"):
-            continue
-        key, sep, value = line.partition("=")
-        key = key.strip()
-        if not sep or not key:
-            continue
-        if key not in os.environ:
-            os.environ[key] = value.strip()
 
 
 def _preview(value: Any, limit: int = 220) -> str:
@@ -276,7 +258,7 @@ def main() -> int:
     parser.add_argument("--comment", default="", help="review comment for the Human Input form")
     args = parser.parse_args()
 
-    _load_env_file(ROOT / ".env")
+    load_dotenv(ROOT / ".env")
     api_key = os.environ.get("DIFY_API_KEY", "").strip()
     if not api_key:
         print(

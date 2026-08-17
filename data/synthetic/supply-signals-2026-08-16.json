@@ -1,0 +1,54 @@
+{
+  "schema_version": "1.0",
+  "run_date": "2026-08-16",
+  "input_version": "sha256:62162db7633805a6d9c5a675d111a959dae767acd630d774043581f6959c3c2e",
+  "source_files": {
+    "producthunt": "raw/signals/supply/producthunt/daily/2026-08-16.md",
+    "github-trending": "raw/signals/supply/github-trending/daily/2026-08-16.md",
+    "huggingface": "raw/signals/supply/huggingface/daily/2026-08-16.md"
+  },
+  "signals": [
+    {
+      "signal_id": "producthunt-agent-console",
+      "source": "producthunt",
+      "title": "Agent Console",
+      "summary": "一个支持会话恢复和运行取消的开源 Agent 控制台。",
+      "url": "https://www.producthunt.com/products/agent-console"
+    },
+    {
+      "signal_id": "producthunt-local-notes",
+      "source": "producthunt",
+      "title": "Local Notes",
+      "summary": "本地优先的个人笔记工具，可导出 Markdown。",
+      "url": "https://www.producthunt.com/products/local-notes"
+    },
+    {
+      "signal_id": "github-trending-agent-memory",
+      "source": "github-trending",
+      "title": "example/agent-memory",
+      "summary": "为编码 Agent 提供跨会话记忆和可迁移状态。",
+      "url": "https://github.com/example/agent-memory"
+    },
+    {
+      "signal_id": "github-trending-video-editor",
+      "source": "github-trending",
+      "title": "example/video-editor",
+      "summary": "浏览器内运行的开源视频编辑器。",
+      "url": "https://github.com/example/video-editor"
+    },
+    {
+      "signal_id": "huggingface-small-model",
+      "source": "huggingface",
+      "title": "example/small-agent-model",
+      "summary": "面向工具调用的小型文本生成模型，提供量化权重。",
+      "url": "https://huggingface.co/example/small-agent-model"
+    },
+    {
+      "signal_id": "huggingface-audio-model",
+      "source": "huggingface",
+      "title": "example/audio-model",
+      "summary": "一个通用音频生成模型。",
+      "url": "https://huggingface.co/example/audio-model"
+    }
+  ]
+}

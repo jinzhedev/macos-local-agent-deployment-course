@@ -9,6 +9,7 @@ from pathlib import Path
 
 from huggingface_hub import scan_cache_dir
 
+from local_secretary.env import load_dotenv
 from local_secretary.local_model import collect_resource_snapshot
 from local_secretary.local_model.diagnostics import write_private_report
 
@@ -17,6 +18,7 @@ LOCKED_REVISION = "8b2b98c00a6b4d291155e4890773ca8f769aee53"
 
 
 def main() -> None:
+    load_dotenv()
     parser = argparse.ArgumentParser()
     parser.add_argument("--output")
     args = parser.parse_args()
