@@ -5,8 +5,10 @@ from pathlib import Path
 
 ROOT = Path(__file__).parents[1]
 TARGET = ROOT / "MANIFEST.txt"
-EXCLUDED_NAMES = {".DS_Store", ".env"}
+EXCLUDED_NAMES = {".DS_Store", ".env", "AGENTS.md"}
 EXCLUDED_PARTS = {
+    ".git",
+    ".langgraph_api",
     ".pytest_cache",
     ".ruff_cache",
     ".venv",

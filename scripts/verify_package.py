@@ -7,8 +7,9 @@ import yaml
 from pptx import Presentation
 
 ROOT = Path(__file__).parents[1]
-EXCLUDED_NAMES = {".DS_Store", ".env"}
+EXCLUDED_NAMES = {".DS_Store", ".env", "AGENTS.md"}
 EXCLUDED_PARTS = {
+    ".git",
     ".langgraph_api",
     ".pytest_cache",
     ".ruff_cache",
@@ -21,14 +22,15 @@ EXCLUDED_PARTS = {
 }
 REQUIRED = [
     "README.md",
+    "COURSE-PLAN.md",
     "LOCAL-DEPLOYMENT-PLAN.md",
     ".env.example",
-    "COURSE-MAP.md",
+    "trainer/COURSE-MAP.md",
     "MANIFEST.txt",
-    "PPT-CATALOG.md",
-    "REFERENCES.md",
-    "TEST-REPORT.md",
-    "TRAINER-GUIDE.md",
+    "trainer/PPT-CATALOG.md",
+    "trainer/REFERENCES.md",
+    "trainer/TEST-REPORT.md",
+    "trainer/TRAINER-GUIDE.md",
     "pyproject.toml",
     "uv.lock",
     "data/eval/cases.json",
@@ -36,22 +38,33 @@ REQUIRED = [
     "data/sample-audio/demo.wav",
     "dify/workflow.dsl.yml",
     "dify/workflow.code-only.dsl.yml",
+    "dify/workflow.supply-research.dsl.yml",
     "dify/workflow-contract.yaml",
     "dify/smoke-test.md",
     "LOCAL-MODEL-GUIDE.md",
     "langgraph.json",
     "scripts/agent_server_smoke.py",
+    "scripts/build_supply_bundle.py",
+    "scripts/run_supply_research.py",
+    "scripts/supply_research_agent_server_smoke.py",
     "episodes/episode-00-local-model-deployment/README.md",
     "episodes/episode-00-local-model-deployment/ARCHITECTURE.md",
     "episodes/episode-00-local-model-deployment/ppt/episode-00-macOS私有Agent稳定运行-学员版.pptx",
     "episodes/episode-00-local-model-deployment/run_demo.py",
+    "episodes/episode-01-agent-patterns/README.md",
+    "episodes/episode-01-agent-patterns/ARCHITECTURE.md",
+    "episodes/episode-01-agent-patterns/安装与执行手册.md",
     "src/local_secretary/agent_server.py",
+    "src/local_secretary/supply_research_server.py",
+    "src/local_secretary/research/workflow.py",
     "src/local_secretary/briefs/model_contract.py",
     "scripts/provider_workflow_smoke.py",
     "src/local_secretary/providers/base.py",
     "src/local_secretary/providers/routing.py",
     "tests/test_provider_adapters.py",
     "tests/test_provider_routing.py",
+    "tests/test_supply_research.py",
+    "tests/test_episode_01_dual_runtime.py",
 ]
 TEXT_SUFFIXES = {".md", ".py", ".toml", ".yaml", ".yml", ".json", ".html", ".css", ".sh"}
 
@@ -86,9 +99,13 @@ def verify_yaml() -> None:
 
 def verify_langgraph_config() -> None:
     config = yaml.safe_load((ROOT / "langgraph.json").read_text(encoding="utf-8"))
-    graph = config.get("graphs", {}).get("local_secretary")
-    if graph != "./src/local_secretary/agent_server.py:graph":
+    graphs = config.get("graphs", {})
+    if graphs.get("local_secretary") != "./src/local_secretary/agent_server.py:graph":
         raise RuntimeError("unexpected Agent Server graph entry")
+    if graphs.get("supply_research") != (
+        "./src/local_secretary/supply_research_server.py:graph"
+    ):
+        raise RuntimeError("unexpected Supply Research graph entry")
 
 
 def verify_pptx() -> None:
@@ -123,8 +140,9 @@ def verify_recording_assets() -> None:
             "flow-diagram.mmd",
             "flow-diagram.svg",
             "flow-diagram.png",
-            "slides-contact-sheet.png",
         }
+        if (episode / "ppt").is_dir():
+            required.add("slides-contact-sheet.png")
         missing = sorted(name for name in required if not (recording / name).is_file())
         if missing:
             raise RuntimeError(f"missing recording assets in {episode.name}: {missing}")
