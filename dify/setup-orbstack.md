@@ -4,11 +4,11 @@
 
 ## 三份 Workflow
 
-| 文件                           | 默认用途                   | 本机额外服务                              |
-| ------------------------------ | -------------------------- | ----------------------------------------- |
-| `workflow.code-only.dsl.yml`   | Dify 主线：Code + DeepSeek + 一级审批 | 无宿主机业务服务；需要 DeepSeek 插件       |
-| `workflow.double-check.dsl.yml` | 可选的两级审批对照         | 无                                        |
-| `workflow.dsl.yml`             | 演示 Dify 调用 macOS 工具 | `local-secretary`，监听 `127.0.0.1:8765` |
+| 文件                            | 默认用途                              | 本机额外服务                             |
+| ------------------------------- | ------------------------------------- | ---------------------------------------- |
+| `workflow.code-only.dsl.yml`    | Dify 主线：Code + DeepSeek + 一级审批 | 无宿主机业务服务；需要 DeepSeek 插件     |
+| `workflow.double-check.dsl.yml` | 可选的两级审批对照                    | 无                                       |
+| `workflow.dsl.yml`              | 演示 Dify 调用 macOS 工具             | `local-secretary`，监听 `127.0.0.1:8765` |
 
 Code + DeepSeek 版是 Dify 运行时主线，与 LangGraph 的模型契约和一级 `review_brief` 对齐。`double-check` 与 HTTP 版是单独实验；不要把三份 Workflow 接成一条长期运行，也不要让 Dify 和 Agent Server 推进同一个业务 Run。
 
@@ -74,11 +74,11 @@ jq . data/synthetic/sample_info.json
 
 Test Run 填写：
 
-| 变量                  | 内容                                             |
-| --------------------- | ------------------------------------------------ |
-| `query`               | `用公开合成资料生成一份私有简报`                 |
-| `run_date`            | 当天日期，格式 `YYYY-MM-DD`                      |
-| `meeting_text`        | `meeting-2026-08-14.md` 的正文                   |
+| 变量                  | 内容                                            |
+| --------------------- | ----------------------------------------------- |
+| `query`               | `用公开合成资料生成一份私有简报`                |
+| `run_date`            | 当天日期，格式`YYYY-MM-DD`                      |
+| `meeting_text`        | `meeting-2026-08-14.md` 的正文                  |
 | `external_items_json` | `sample_info.json` 的完整 JSON 数组，包括方括号 |
 
 `workflow.code-only.dsl.yml` 的业务主链是：

@@ -21,7 +21,7 @@
 | 工作流位置与中断                    | Agent Server 与 Dify 分别保存自己的位置 | 业务图中的 node、edge、interrupt 语义          |
 | 来源、版本、去重、候选知识          | 业务 SQLite；长期可迁移 Postgres | schema、迁移、数据质量和备份                   |
 | 审批含义与副作用                    | 业务代码                         | approve/edit/reject、幂等键、outbox            |
-| 模型选择与数据边界                  | 业务配置                         | Ollama/MLX 本地路径、DeepSeek 云端路径、停止线 |
+| 模型选择与数据行为                  | 业务配置                         | 显式 cloud/local/fake、请求去向、失败停止线 |
 | Trace、评测与故障证据               | Phoenix 加项目测试               | span 属性、评测集、重启与恢复记录              |
 
 业务数据库可以记录 `run_id`、批准结果和 outbox，但不再复制 Thread 当前节点。否则两份状态在重启和重试后迟早不一致。
@@ -42,6 +42,8 @@ flowchart LR
 ```
 
 Studio 是开发工具，不是严格离线界面；使用 DeepSeek API 时，请求正文会离开 Mac。只有自托管 UI、运行时、观测和本地 Provider 全部留在本机，才可以称为全本地路径。
+
+数据类型不再自动决定 provider。每个 Run 在启动前显式选择 `cloud`、`local` 或 `fake`：选择 cloud 即表示本次模型请求内容会发给所配置的云服务；选择 local 只保证模型推理留在本机，联网工具仍可能外发请求；fake 只做离线回归。所选 provider 失败时当前 Run 停止，不跨 provider 静默降级。
 
 ## 三、P0：两条运行时分别完成集成验证
 
@@ -179,7 +181,7 @@ Dify 产生 `idempotency_key` 只是契约输出；没有持久化去重记录�
 
 swap 很大通常不必重启 Mac。先停止占内存最多的模型服务和失控进程，等待 macOS 回收内存，再用 Activity Monitor 或 `vm_stat`、`memory_pressure` 检查压力。只有内存压力持续红色、相关进程无法释放、系统明显失去响应，或驱动/模型运行时仍持有异常资源时才重启。重启会清空 swap，但它不是容量规划手段。
 
-本地模型的停止线：持续 memory pressure、频繁 swap-in/out、首 token 延迟失去实用性，或外接盘断连。到达停止线后换小模型、降上下文、减少并发；不要静默把私有输入切到 DeepSeek 云端。
+本地模型的停止线：持续 memory pressure、频繁 swap-in/out、首 token 延迟失去实用性，或外接盘断连。到达停止线后换小模型、降上下文、减少并发；若要改用 DeepSeek 云端，应保留失败 Run、明确选择 cloud，再创建新 Run。
 
 ## 七、验收门槛
 

@@ -106,7 +106,7 @@ Ollama 是模型服务；`qwen3:8b` 或本地 DeepSeek 模型是被它加载的�
 
 ### 移动硬盘 外接盘
 
-模型权重可以放在 移动硬盘，业务 SQLite 和运行时数据库留在内置盘。盘速影响加载，不会增加统一内存。模型盘断开、memory pressure 持续过高或频繁 swap 时停止本地任务，不自动切云端。
+模型权重可以放在 移动硬盘，业务 SQLite 和运行时数据库留在内置盘。盘速影响加载，不会增加统一内存。模型盘断开、memory pressure 持续过高或频繁 swap 时停止当前本地 Run；如要改用 cloud，明确修改 provider 后创建新 Run。
 
 swap 大通常不要求重启：先停模型和失控进程，等待系统回收，再看 `memory_pressure`。只有压力持续异常或系统已失去响应时才重启。
 
@@ -180,7 +180,7 @@ Dify 成为分配给它的任务的 Run/Trigger/UI 唯一状态所有者，调�
 
 - `langgraph dev` 被当成长期开机服务：停止，进入正式选型。
 - Agent Server、Dify 或业务 SQLite 同时保存同一任务的位置：停止，收回到该任务唯一状态所有者。
-- 私有输入在本地模型失败后自动转 DeepSeek：停止，改为显式人工选择。
+- 任意输入在所选模型失败后自动跨 provider 重试：停止，保留失败 Run 后显式选择新 provider。
 - Webhook 没有来源签名、时间戳或幂等键：拒绝接收。
 - Phoenix、日志或 Trace 出现 API Key：先修脱敏，再继续联调。
 - 本地模型持续高 memory pressure、频繁 swap 或外接盘掉线：停模型，降模型/上下文/并发。

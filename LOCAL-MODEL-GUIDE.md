@@ -1,6 +1,6 @@
 # Episode 00 Provider 运行手册
 
-本手册对应 v0.3 的 Episode 00。Fake、本地 Qwen 和云端 API 共用业务输入输出 schema，但分别实现请求参数、健康检查、错误转换和指标采集。
+本手册对应 v0.5 的 Provider 策略。Fake、本地 Qwen 和云端 API 共用业务输入输出 schema，但分别实现请求参数、健康检查、错误转换和指标采集。
 
 ## 当前锁定值
 
@@ -23,7 +23,7 @@ uv run python episodes/episode-00-local-model-deployment/run_demo.py
 uv run local-secretary eval
 ```
 
-离线通过表示：Local 与 Cloud 请求字段已分开；私有输入不会在 Local 失败后调用 Cloud；公开输入可以按白名单错误降级；Fake 工作流与模型服务解耦。它不证明真实模型质量。
+离线通过表示：Local 与 Cloud 请求字段已分开；每个 Run 只调用显式选中的 Provider；失败不会静默跨 Provider 降级；Fake 工作流与模型服务解耦。它不证明真实模型质量。
 
 ## 2. 本地 Qwen
 
@@ -86,18 +86,17 @@ uv run local-secretary provider-eval --output private/model-runs/cloud-eval.json
 
 Cloud adapter 不发送本地专有的 `enable_thinking`。供应商需要其它参数时，在独立 adapter 中加入，并增加请求体测试。
 
-## 4. fallback 规则
+## 4. 显式选择与失败规则
 
 | 场景                                       | 结果                                   |
 | ------------------------------------------ | -------------------------------------- |
-| Private + Local timeout / unavailable      | 停止，`private_data_stays_local`       |
-| Public + Cloud 429 / timeout / unavailable | 可转已通过同一 Eval 的 Local           |
-| Public + Local unavailable                 | 配置允许时可转 Cloud                   |
+| 任意数据 + 所选 Local timeout / unavailable | 当前 Run 停止，记录 `selected_provider_failed` |
+| 任意数据 + 所选 Cloud 429 / timeout / unavailable | 当前 Run 停止，记录 `selected_provider_failed` |
 | 401 / 403                                  | 停止并修复凭据                         |
 | 非法 JSON 或业务 schema 失败               | 格式修复最多一次，不用换 Provider 掩盖 |
-| Fake 出现在真实运行配置                    | 配置错误，停止                         |
+| Fake 被用作离线回归                        | 允许，但报告必须记录 `provider=fake`   |
 
-每次 attempt 记录 Provider、模型、耗时、错误类型和停止原因。成功降级还要记录 `degraded_from`。
+每次 attempt 记录 Provider、模型、耗时、错误类型和停止原因。要切换 Provider 时，保留失败 Run、明确修改配置并创建新 Run；兼容字段 `degraded_from` 保持 `null`。
 
 ## 5. 停止条件
 
@@ -107,7 +106,7 @@ Cloud adapter 不发送本地专有的 `enable_thinking`。供应商需要其它
 - 12 项存在 schema 或关键检查失败；
 - 两项工具任务未全部通过；
 - 30 分钟吞吐下降超过 25%；
-- 私有输入调用了 Cloud；
+- 结果中的 Provider 与操作者显式选择不一致；
 - 真实 Provider、模型、输入版本或错误类型没有进入报告。
 
 短测通过不代表稳态通过。30 分钟未执行时，release gate 保持 `null`。
@@ -119,7 +118,7 @@ Cloud adapter 不发送本地专有的 `enable_thinking`。供应商需要其它
 | 首次启动很久无响应           | 缓存是否仍在下载             | 等待单一下载进程，不重复启动          |
 | 预检只有 swap 失败           | 系统运行时长和重型应用       | 关闭应用或重启，再跑预检              |
 | `/health` 可用但 Doctor 失败 | 模型 ID、JSON mode、服务日志 | 保留 Doctor 报告，修复后重跑          |
-| Cloud 返回 429               | 错误类型和数据等级           | Public 可降级；Private 不应调用 Cloud |
+| Cloud 返回 429               | 错误类型和当前 Run 配置      | 停止当前 Run；需要 local 时显式重跑   |
 | Cloud 返回未知参数           | 请求体是否混入本地字段       | 检查 Cloud adapter 与 contract test   |
 | 成本为`null`                 | 当前价格是否已配置           | 使用官方当前价格；不要填估计值        |
 | 引用了不存在的 evidence ID   | 业务校验                     | 整份草稿失败，不补造 Citation         |

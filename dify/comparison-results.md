@@ -3,6 +3,8 @@
 历史实测日期：2026-08-16  
 Code + DeepSeek 对齐版状态：代码与 DSL 已修改，尚未重新导入或执行；以下不把静态修改写成实测通过。
 
+Episode 01 Supply Research 状态：LangGraph 离线 fake 与重规划契约测试已通过；Dify DSL 已完成静态结构检查，尚未导入本机 Dify，不写成运行通过。
+
 ## 固定环境
 
 | 项目 | 实测值 |
@@ -91,6 +93,23 @@ Dify 导出文件为 `workflow.exported.1.16.1.dsl.yml`。与课程手写的 `wo
 | 导出、重导入 | 待执行 |
 
 说明：本变体把“起草 → 校验 → 最多一次修复 → 再校验”收进单个 Loop 节点（`loop_count=2`、`break_conditions` 判断 `validation_status is valid`、loop 变量透出 `brief_json`），对应 LangGraph 侧 `BriefBuilder._build_with_model` 的 `for attempt in range(2)` 循环。API 启动的运行，Human Input 走 `form_token` API 流程，控制台不渲染表单；LangGraph 侧的对应执行仍待进行。
+
+## Episode 01：Supply Research Plan-and-Execute
+
+这是一条新业务链，不替代上面的 Episode 00 Brief/Approval 实验。共同输入是三源 `SupplySignalBundle`，共同输出是 `SupplyResearchReport`。
+
+| 检查项 | Dify `workflow.supply-research.dsl.yml` | LangGraph `supply_research` |
+|---|---|---|
+| 三源 bundle 与 input version | Code 已实现全量 ID、三来源、HTTPS host 和 SHA-256 校验；待导入运行 | 对真实 2026-08-16 HKB 输入解析 48 条；自动测试通过 |
+| cloud / local / fake | Start 显式选择；fake 独立 Code 分支；cloud/local 要求运行前统一修改四个 LLM 节点；待 UI 验证 | 配置显式选择；ProviderRouter 不跨 provider fallback；自动测试通过 |
+| Planner 全量扫描 | 标准化 Code 在 Planner 前记录全部 ID 与 count，Plan 拒绝未知 ID；待真实模型运行 | 图在 Planner 前记录全部 ID，拒绝未知计划 ID；自动测试通过 |
+| Plan-and-Execute | Planner → 8 轮有界 Loop → HTTP → Executor → Evaluator/Replanner；静态结构通过 | 条件边 execute / replan / compose；fake 端到端通过 |
+| URL 核验失败 | HTTP default value + 1 次重试，交给 Evaluator；待故障 Run | Fetcher 产生 unavailable evidence；脚本化冲突测试通过 |
+| 冲突后 replan | reducer 保留 completed + evidence，只替换 pending；静态断言通过 | plan version 增加、completed 步骤保留；自动测试通过 |
+| 修订与步数停止线 | 最多 8 步、0—3 次修订，耗尽转 needs_review；待实际 Run | revision budget 转 needs_review；自动测试通过 |
+| 最终报告引用 | Code 拒绝未知 signal/evidence ID；待实际 Run | Pydantic 拒绝未知 evidence ID；自动测试通过 |
+| Dify 导入、运行、Tracing | 待用户执行 | 不适用 |
+| cloud DeepSeek / local 模型质量 | 待分别执行 | 待分别执行；fake 不作为质量证据 |
 
 ## 当前结论
 
