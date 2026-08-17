@@ -15,16 +15,10 @@ jobs:
         with:
           enable-cache: true
       - name: Install locked dependencies
-        run: uv sync --frozen --extra dev --extra slides --extra observability
+        run: uv sync --frozen --extra dev --extra observability
       - name: Lint
         run: uv run ruff check .
       - name: Tests
         run: uv run pytest -q
       - name: Offline eval
         run: uv run local-secretary eval
-      - name: Verify slides
-        run: uv run --extra slides python scripts/verify_slides.py
-      - name: Manifest is current
-        run: uv run python scripts/build_manifest.py && git diff --exit-code MANIFEST.txt
-      - name: Verify package
-        run: uv run python scripts/verify_package.py

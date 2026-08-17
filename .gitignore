@@ -10,6 +10,7 @@ __pycache__/
 .ruff_cache/
 .langgraph_api/
 runtime/
+!src/local_secretary/runtime/
 private/
 build/
 *.db
